@@ -1,4 +1,7 @@
+import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { PUBLIC_SCHOLARSHIP_FIELDS } from '../src/education/routes.js';
 import { Types } from 'mongoose';
 import { Country, Program, Student, University } from '../src/models/education.js';
 
@@ -44,5 +47,20 @@ describe('education models', () => {
     });
 
     expect(university.validateSync()).toBeUndefined();
+  });
+});
+
+describe('public scholarships', () => {
+  it('exposes only public-facing scholarship fields', () => {
+    const fields = PUBLIC_SCHOLARSHIP_FIELDS.split(' ');
+    expect(fields).toEqual(expect.arrayContaining(['name', 'provider', 'level', 'fundingType', 'deadline']));
+    for (const internal of ['isActive', 'createdAt', 'updatedAt', '__v']) {
+      expect(fields).not.toContain(internal);
+    }
+  });
+
+  it('keeps the staff scholarship list behind authentication', async () => {
+    const response = await request(createApp()).get('/api/v1/education/scholarships');
+    expect(response.status).toBe(401);
   });
 });

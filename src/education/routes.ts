@@ -98,6 +98,10 @@ async function paginated<T>(model: ListModel<T>, filter: Record<string, unknown>
   return { data, pagination: { page: query.page, pageSize: query.pageSize, total, totalPages: Math.ceil(total / query.pageSize) } };
 }
 
+/** Scholarship fields that are safe to show on the public website. */
+export const PUBLIC_SCHOLARSHIP_FIELDS =
+  'name provider countryId universityId level subject fundingType amount currency deadline eligibility applicationRequirements';
+
 export function createEducationRouter(config: AppConfig): Router {
   const router = Router();
 
@@ -164,6 +168,22 @@ export function createEducationRouter(config: AppConfig): Router {
         .sort({ name: 1 })
         .lean();
       response.json({ ...university, programs });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Active scholarships for the public Scholarships page (read-only, public fields only).
+  router.get('/public/scholarships', async (_request, response, next) => {
+    try {
+      const data = await Scholarship.find({ isActive: true })
+        .select(PUBLIC_SCHOLARSHIP_FIELDS)
+        .populate('countryId', 'name code flagUrl')
+        .populate('universityId', 'name')
+        .sort({ deadline: 1, name: 1 })
+        .limit(200)
+        .lean();
+      response.json({ data });
     } catch (error) {
       next(error);
     }

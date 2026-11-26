@@ -32,7 +32,7 @@ const publicProfileSchema = z.object({
 const universitySchema = z.object({
   name: z.string().min(1), countryId: objectId, website: z.string().url().optional(), description: z.string().max(5000).optional(),
   logoUrl: z.string().url().optional(), location: z.object({ address: z.string().max(500).optional(), city: z.string().max(100).optional(), state: z.string().max(100).optional(), postalCode: z.string().max(30).optional() }).optional(),
-  contact: z.object({ email: z.string().email().optional(), phone: z.string().max(50).optional() }).optional(),
+  contact: z.object({ email: z.string().email().optional(), phone: z.string().max(50).optional(), agentEmail: z.string().trim().toLowerCase().email().optional() }).optional(),
   media: z.object({ campusImageUrl: z.string().url().optional(), brochureUrl: z.string().url().optional() }).optional(),
   availablePrograms: z.string().max(10000).optional(),
   programDetails: z.array(z.object({
@@ -154,7 +154,7 @@ export function createEducationRouter(config: AppConfig): Router {
         publicationStatus: 'PUBLISHED',
       })
         .select(
-          'name countryId website description logoUrl location contact media availablePrograms programDetails admissionRequirements tuitionFees scholarshipInformation publicProfile',
+          'name countryId website description logoUrl location contact.email contact.phone media availablePrograms programDetails admissionRequirements tuitionFees scholarshipInformation publicProfile',
         )
         .populate('countryId', 'name code flagUrl')
         .lean();
@@ -225,6 +225,31 @@ export function createEducationRouter(config: AppConfig): Router {
   });
   router.post('/universities', requirePermission('university.manage'), async (request, response, next) => {
     try { response.status(201).json(await University.create(universitySchema.parse(request.body))); } catch (error) { next(error); }
+  });
+  // Create several universities in one request (e.g. from Postman). Each one is checked and
+  // saved on its own, so one bad entry does not stop the others; the reply says which failed and why.
+  router.post('/universities/bulk', requirePermission('university.manage'), async (request, response, next) => {
+    try {
+      const { universities } = z.object({ universities: z.array(z.unknown()).min(1).max(50) }).parse(request.body);
+      const results = [];
+      for (const [index, item] of universities.entries()) {
+        const parsed = universitySchema.safeParse(item);
+        const name = typeof item === 'object' && item !== null && 'name' in item ? String(item.name) : `#${index + 1}`;
+        if (!parsed.success) {
+          results.push({ index, name, created: false, errors: parsed.error.issues.map((issue) => `${issue.path.join('.') || 'body'}: ${issue.message}`) });
+          continue;
+        }
+        try {
+          const university = await University.create(parsed.data);
+          results.push({ index, name, created: true, id: university._id });
+        } catch (error) {
+          const duplicate = typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+          results.push({ index, name, created: false, errors: [duplicate ? 'A university with this name already exists in this country.' : 'Could not be saved.'] });
+        }
+      }
+      const created = results.filter((result) => result.created).length;
+      response.status(created ? 201 : 400).json({ created, failed: results.length - created, results });
+    } catch (error) { next(error); }
   });
   router.get('/universities/:id', requirePermission('university.read'), async (request, response, next) => {
     try {

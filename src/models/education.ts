@@ -32,6 +32,8 @@ const universitySchema = new Schema(
     contact: {
       email: { type: String, trim: true },
       phone: { type: String, trim: true },
+      // Optional email for agent / recruitment-partner enquiries.
+      agentEmail: { type: String, trim: true, lowercase: true },
     },
     media: {
       campusImageUrl: { type: String, trim: true },

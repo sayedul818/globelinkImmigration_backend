@@ -2,6 +2,8 @@ import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { PUBLIC_SCHOLARSHIP_FIELDS } from '../src/education/routes.js';
+import { loadConfig } from '../src/config/env.js';
+import { signAccessToken } from '../src/auth/security.js';
 import { Types } from 'mongoose';
 import { Country, Program, Student, University } from '../src/models/education.js';
 
@@ -62,5 +64,18 @@ describe('public scholarships', () => {
   it('keeps the staff scholarship list behind authentication', async () => {
     const response = await request(createApp()).get('/api/v1/education/scholarships');
     expect(response.status).toBe(401);
+  });
+});
+
+describe('bulk university import', () => {
+  it('requires a signed-in user', async () => {
+    const response = await request(createApp()).post('/api/v1/education/universities/bulk').send({ universities: [{ name: 'X' }] });
+    expect(response.status).toBe(401);
+  });
+
+  it('is not allowed for counsellors', async () => {
+    const token = signAccessToken({ sub: '507f1f77bcf86cd799439011', email: 'c@example.com', role: 'EDUCATION_COUNSELLOR' }, loadConfig());
+    const response = await request(createApp()).post('/api/v1/education/universities/bulk').set('Authorization', `Bearer ${token}`).send({ universities: [{ name: 'X' }] });
+    expect(response.status).toBe(403);
   });
 });

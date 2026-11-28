@@ -33,7 +33,11 @@ const universitySchema = z.object({
   name: z.string().min(1), countryId: objectId, website: z.string().url().optional(), description: z.string().max(5000).optional(),
   logoUrl: z.string().url().optional(), location: z.object({ address: z.string().max(500).optional(), city: z.string().max(100).optional(), state: z.string().max(100).optional(), postalCode: z.string().max(30).optional() }).optional(),
   contact: z.object({ email: z.string().email().optional(), phone: z.string().max(50).optional(), agentEmail: z.string().trim().toLowerCase().email().optional() }).optional(),
-  media: z.object({ campusImageUrl: z.string().url().optional(), brochureUrl: z.string().url().optional() }).optional(),
+  media: z.object({
+    campusImageUrl: z.string().url().optional(),
+    brochureUrl: z.string().url().optional(),
+    brochures: z.array(z.object({ title: z.string().trim().max(120).optional(), url: z.string().url() })).max(10).optional(),
+  }).optional(),
   availablePrograms: z.string().max(10000).optional(),
   programDetails: z.array(z.object({
     name: z.string().min(1),

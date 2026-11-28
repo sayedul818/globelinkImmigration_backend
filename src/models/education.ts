@@ -37,7 +37,13 @@ const universitySchema = new Schema(
     },
     media: {
       campusImageUrl: { type: String, trim: true },
+      // First brochure, kept for older clients. `brochures` holds the full list.
       brochureUrl: { type: String, trim: true },
+      brochures: [{
+        _id: false,
+        title: { type: String, trim: true },
+        url: { type: String, required: true, trim: true },
+      }],
     },
     availablePrograms: { type: String, trim: true },
     programDetails: [{

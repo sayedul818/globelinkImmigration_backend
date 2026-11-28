@@ -50,6 +50,29 @@ describe('education models', () => {
 
     expect(university.validateSync()).toBeUndefined();
   });
+
+  it('stores several titled brochures and requires a link for each', () => {
+    const university = new University({
+      name: 'Example University',
+      countryId: new Types.ObjectId(),
+      media: {
+        brochureUrl: 'https://example.com/undergraduate.pdf',
+        brochures: [
+          { title: 'Undergraduate prospectus', url: 'https://example.com/undergraduate.pdf' },
+          { title: 'Postgraduate prospectus', url: 'https://example.com/postgraduate.pdf' },
+        ],
+      },
+    });
+    expect(university.validateSync()).toBeUndefined();
+    expect(university.media?.brochures).toHaveLength(2);
+
+    const missingLink = new University({
+      name: 'Example University',
+      countryId: new Types.ObjectId(),
+      media: { brochures: [{ title: 'No file yet' }] },
+    });
+    expect(missingLink.validateSync()?.errors['media.brochures.0.url']).toBeDefined();
+  });
 });
 
 describe('public scholarships', () => {

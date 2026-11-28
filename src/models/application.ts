@@ -42,11 +42,15 @@ const documentSchema = new Schema(
     reviewNote: { type: String, trim: true },
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     reviewedAt: { type: Date },
+    // Checklist item this file is for (e.g. "Passport"), and who uploaded it.
+    checklistItem: { type: String, trim: true },
+    uploadedVia: { type: String, enum: ['STAFF', 'PORTAL'], default: 'STAFF' },
   },
   { timestamps: true },
 );
 
 documentSchema.index({ studentId: 1, documentType: 1 });
+documentSchema.index({ studentId: 1, status: 1 });
 
 export const Application = model('Application', applicationSchema);
 export const StudentDocument = model('StudentDocument', documentSchema);

@@ -112,7 +112,10 @@ export const contentSchemas = {
     ),
   }),
   journey: z.object({
-    items: items({ icon, title: requiredText(60), text: optionalText(240) }, 12),
+    items: items(
+      { icon, title: requiredText(60), text: optionalText(240), imageUrl: optionalMediaUrl, imageAlt: optionalText(200) },
+      12,
+    ),
   }),
   universities: z.object({
     universityIds: z.array(objectId).max(12).default([]),

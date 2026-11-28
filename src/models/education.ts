@@ -184,6 +184,26 @@ const studentSchema = new Schema(
     serviceRequired: [{ type: String, trim: true }],
     declarationAccepted: { type: Boolean, required: true },
     declarationDate: { type: Date },
+    // Counsellor who looks after this student (and answers their portal messages).
+    counsellorId: { type: Schema.Types.ObjectId, ref: 'User' },
+    // Progress shown to the student in the applicant portal (stages in portal/journey.ts).
+    journey: {
+      stage: { type: String, trim: true },
+      note: { type: String, trim: true },
+      actionRequired: { type: Boolean, default: false },
+      updatedAt: { type: Date },
+      updatedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+      history: {
+        type: [{
+          _id: false,
+          stage: { type: String, trim: true },
+          note: { type: String, trim: true },
+          changedAt: { type: Date, default: Date.now },
+          changedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+        }],
+        default: [],
+      },
+    },
   },
   { timestamps: true, autoIndex: false },
 );

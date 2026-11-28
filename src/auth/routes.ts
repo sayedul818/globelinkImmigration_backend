@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
 import { AppError } from '../middleware/error-handler.js';
 import { User } from '../models/user.js';
+import { Lead } from '../models/crm.js';
 import { RefreshToken } from '../models/refresh-token.js';
 import { hashPassword, hashToken, refreshTokenExpiry, signAccessToken, signRefreshToken, verifyPassword, verifyRefreshToken } from './security.js';
 import { requireAuth, requirePermission } from './middleware.js';
@@ -38,7 +39,63 @@ export function createAuthRouter(config: AppConfig): Router {
       if (!user || !user.isActive || !(await verifyPassword(user.passwordHash, input.password))) throw new AppError('Invalid email or password.', 401);
       const result = await tokens(user, config);
       response.cookie(refreshCookie, result.refreshToken, cookieOptions);
-      response.json({ accessToken: result.accessToken, user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role } });
+      response.json({ accessToken: result.accessToken, user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, mustChangePassword: Boolean(user.mustChangePassword) } });
+    } catch (error) { next(error); }
+  });
+
+  /* ---------- Self-registration for the applicant portal ---------- */
+
+  const registerLimiter = rateLimit({ windowMs: 15 * 60_000, max: 5, message: 'Too many sign-up attempts. Please wait a few minutes and try again.' });
+  const registerSchema = z.object({
+    firstName: z.string().trim().min(1, 'Enter your first name.').max(80),
+    lastName: z.string().trim().min(1, 'Enter your last name.').max(80),
+    email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(200),
+    phone: z.string().trim().min(6, 'Enter a valid phone number.').max(40),
+    purpose: z.enum(['STUDY', 'JOB', 'BOTH']),
+    password: z.string().min(8, 'Use at least 8 characters for your password.').max(200),
+    consent: z.literal(true, { error: 'Please agree to the privacy policy.' }),
+    website: z.string().optional(),
+  });
+
+  // New accounts start empty: a student file is only attached when staff give portal access
+  // (which issues a new password), so registering with someone else's email reveals nothing.
+  router.post('/register', registerLimiter, async (request, response, next) => {
+    try {
+      if (typeof request.body?.website === 'string' && request.body.website.length > 0) {
+        response.status(202).json({ received: true });
+        return;
+      }
+      const parsed = registerSchema.safeParse(request.body);
+      if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message ?? 'Please check the form and try again.', 400);
+      const input = parsed.data;
+      if (await User.exists({ email: input.email })) {
+        throw new AppError('An account with this email already exists. Sign in instead, or ask Globelink to reset your password.', 409);
+      }
+      const user = await User.create({
+        email: input.email,
+        passwordHash: await hashPassword(input.password),
+        firstName: input.firstName,
+        lastName: input.lastName,
+        role: 'CUSTOMER',
+      });
+      if (input.purpose !== 'JOB') {
+        // Lets counsellors follow up and open a student file.
+        await Lead.create({
+          firstName: input.firstName,
+          lastName: input.lastName,
+          email: input.email,
+          phone: input.phone,
+          source: 'Portal registration',
+          status: 'NEW',
+          notes: 'Created an applicant portal account on the website. Give portal access from Students → Portal & Progress once their student file is set up.',
+        }).catch((error: unknown) => console.error('Could not create lead for portal registration', error));
+      }
+      const result = await tokens(user, config);
+      response.cookie(refreshCookie, result.refreshToken, cookieOptions);
+      response.status(201).json({
+        accessToken: result.accessToken,
+        user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, mustChangePassword: false },
+      });
     } catch (error) { next(error); }
   });
 
@@ -72,7 +129,28 @@ export function createAuthRouter(config: AppConfig): Router {
     try {
       const user = await User.findById(request.auth?.userId);
       if (!user || !user.isActive) throw new AppError('User account was not found or is inactive.', 401);
-      response.json({ id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role });
+      response.json({ id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, mustChangePassword: Boolean(user.mustChangePassword) });
+    } catch (error) { next(error); }
+  });
+
+  const passwordChangeSchema = z.object({
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(8, 'Use at least 8 characters.').max(200),
+  });
+  const passwordLimiter = rateLimit({ windowMs: 15 * 60_000, max: 10, message: 'Too many attempts. Please wait a few minutes and try again.' });
+
+  router.post('/change-password', passwordLimiter, requireAuth(config), async (request, response, next) => {
+    try {
+      const parsed = passwordChangeSchema.safeParse(request.body);
+      if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message ?? 'Check the passwords and try again.', 400);
+      const user = await User.findById(request.auth!.userId).select('+passwordHash');
+      if (!user || !user.isActive) throw new AppError('User account was not found or is inactive.', 401);
+      if (!(await verifyPassword(user.passwordHash, parsed.data.currentPassword))) throw new AppError('Your current password is not correct.', 400);
+      if (parsed.data.currentPassword === parsed.data.newPassword) throw new AppError('Choose a new password that is different from the current one.', 400);
+      user.passwordHash = await hashPassword(parsed.data.newPassword);
+      user.mustChangePassword = false;
+      await user.save();
+      response.status(204).end();
     } catch (error) { next(error); }
   });
 

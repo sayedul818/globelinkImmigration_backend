@@ -16,6 +16,7 @@ import { createDestinationContentRouter } from './destination-content/routes.js'
 import { createMediaRouter } from './media/routes.js';
 import { createHomepageRouter } from './homepage/routes.js';
 import { createOutreachRouter } from './outreach/routes.js';
+import { createCareersRouter } from './careers/routes.js';
 import { cors, resolveAllowedOrigins } from './middleware/cors.js';
 
 export function createApp() {
@@ -49,6 +50,7 @@ export function createApp() {
   app.use('/api/v1/media', createMediaRouter(config));
   app.use('/api/v1/homepage', createHomepageRouter(config));
   app.use('/api/v1/outreach', createOutreachRouter(config));
+  app.use('/api/v1/careers', createCareersRouter(config));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

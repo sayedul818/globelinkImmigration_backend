@@ -1,0 +1,109 @@
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config/env.js';
+import { signAccessToken } from '../src/auth/security.js';
+import { applicationInputSchema, isAcceptingApplications, jobInputSchema } from '../src/careers/routes.js';
+import { cvDownloadUrl, isCvPublicId, signParameters } from '../src/careers/cv-storage.js';
+
+const tokenFor = (role: string) =>
+  signAccessToken({ sub: '507f1f77bcf86cd799439011', email: `${role.toLowerCase()}@example.com`, role }, loadConfig());
+
+describe('careers admin access', () => {
+  it('requires a signed-in user for job management', async () => {
+    expect((await request(createApp()).get('/api/v1/careers/jobs')).status).toBe(401);
+    expect((await request(createApp()).get('/api/v1/careers/applications')).status).toBe(401);
+  });
+
+  it('is not available to counsellors', async () => {
+    const response = await request(createApp()).get('/api/v1/careers/applications').set('Authorization', `Bearer ${tokenFor('EDUCATION_COUNSELLOR')}`);
+    expect(response.status).toBe(403);
+  });
+
+  it('rejects a job post without the required fields before touching the database', async () => {
+    const response = await request(createApp())
+      .post('/api/v1/careers/jobs')
+      .set('Authorization', `Bearer ${tokenFor('SUPER_ADMIN')}`)
+      .send({ title: 'X' });
+    expect(response.status).toBe(400);
+  });
+});
+
+describe('job post validation', () => {
+  it('accepts a complete job and drops empty list lines', () => {
+    const job = jobInputSchema.parse({
+      title: 'Student Counsellor',
+      location: 'Dhaka, Bangladesh',
+      employmentType: 'FULL_TIME',
+      workplace: 'ON_SITE',
+      summary: 'Guide students through university and visa applications.',
+      responsibilities: ['Counsel students', '', 'Prepare applications'],
+      requirements: [],
+      benefits: [],
+      deadline: '2027-01-31',
+      status: 'PUBLISHED',
+    });
+    expect(job.responsibilities).toEqual(['Counsel students', 'Prepare applications']);
+    expect(job.deadline).toBeInstanceOf(Date);
+  });
+
+  it('treats an empty deadline as no deadline', () => {
+    const job = jobInputSchema.parse({ title: 'Visa Officer', location: 'Dhaka', employmentType: 'FULL_TIME', workplace: 'HYBRID', summary: 'Prepare student visa files.', deadline: '' });
+    expect(job.deadline).toBeUndefined();
+  });
+
+  it('accepts applications only for published jobs before the deadline day ends', () => {
+    expect(isAcceptingApplications({ status: 'PUBLISHED' })).toBe(true);
+    expect(isAcceptingApplications({ status: 'DRAFT' })).toBe(false);
+    expect(isAcceptingApplications({ status: 'CLOSED' })).toBe(false);
+    expect(isAcceptingApplications({ status: 'PUBLISHED', deadline: new Date(Date.now() - 3 * 86_400_000) })).toBe(false);
+    expect(isAcceptingApplications({ status: 'PUBLISHED', deadline: new Date() })).toBe(true);
+  });
+});
+
+describe('job applications', () => {
+  const valid = {
+    firstName: 'Amina',
+    lastName: 'Rahman',
+    email: 'Amina@Example.com',
+    phone: '+880 1700 000000',
+    linkedInUrl: '',
+    experienceYears: '3',
+    cv: { publicId: 'globelink/careers/cv/abc123.pdf', originalName: 'amina-cv.pdf' },
+    consent: true,
+  };
+
+  it('normalises a valid application', () => {
+    const application = applicationInputSchema.parse(valid);
+    expect(application.email).toBe('amina@example.com');
+    expect(application.experienceYears).toBe(3);
+    expect(application.linkedInUrl).toBeUndefined();
+  });
+
+  it('requires consent and a real link format', () => {
+    expect(applicationInputSchema.safeParse({ ...valid, consent: false }).success).toBe(false);
+    expect(applicationInputSchema.safeParse({ ...valid, linkedInUrl: 'javascript:alert(1)' }).success).toBe(false);
+  });
+
+  it('only accepts CVs from the private careers folder', () => {
+    expect(isCvPublicId('globelink/careers/cv/abc123.pdf')).toBe(true);
+    expect(isCvPublicId('globelink/careers/cv/abc123.docx')).toBe(true);
+    expect(isCvPublicId('globelink/universities/brochure.pdf')).toBe(false);
+    expect(isCvPublicId('globelink/careers/cv/../universities/x.pdf')).toBe(false);
+    expect(isCvPublicId('globelink/careers/cv/script.exe')).toBe(false);
+  });
+});
+
+describe('private CV links', () => {
+  it('signs parameters in sorted order', () => {
+    expect(signParameters({ b: '2', a: '1' }, 'secret')).toBe(signParameters({ a: '1', b: '2' }, 'secret'));
+  });
+
+  it('creates an expiring private download link', () => {
+    const url = new URL(cvDownloadUrl({ CLOUDINARY_CLOUD_NAME: 'demo', CLOUDINARY_API_KEY: 'key', CLOUDINARY_API_SECRET: 'secret' }, 'globelink/careers/cv/a.pdf'));
+    expect(url.pathname).toBe('/v1_1/demo/raw/download');
+    expect(url.searchParams.get('type')).toBe('private');
+    expect(Number(url.searchParams.get('expires_at'))).toBeGreaterThan(Date.now() / 1000);
+    expect(url.searchParams.get('signature')).toMatch(/^[a-f0-9]{40}$/);
+  });
+});

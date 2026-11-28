@@ -102,6 +102,22 @@ const truncate = (value: string | null | undefined, max: number) => {
   return value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value;
 };
 
+/**
+ * Card-sized excerpt made of whole sentences (no "…" cut mid-word), up to `max` characters.
+ * Falls back to a plain cut only when the first sentence alone is longer than `max`.
+ */
+export function sentenceExcerpt(value: string | null | undefined, max: number): string {
+  const text = (value ?? '').replace(/\s+/g, ' ').trim();
+  if (text.length <= max) return text;
+  let excerpt = '';
+  for (const sentence of text.split(/(?<=[.!?])\s+/)) {
+    const next = excerpt ? `${excerpt} ${sentence}` : sentence;
+    if (next.length > max) break;
+    excerpt = next;
+  }
+  return excerpt || truncate(text, max);
+}
+
 /** Returns documents in the order of `ids`, skipping ones that were not found. */
 function inOrder<T extends { _id: { toString(): string } }>(ids: string[], docs: T[]): T[] {
   const byId = new Map(docs.map((doc) => [doc._id.toString(), doc]));
@@ -125,7 +141,7 @@ async function resolveUniversities(ids: string[]) {
       country: country?.name ?? '',
       countryCode: country?.code ?? '',
       city: doc.location?.city ?? '',
-      description: truncate(doc.description, 200),
+      description: sentenceExcerpt(doc.description, 320),
       logoUrl: doc.logoUrl ?? '',
       imageUrl: doc.media?.campusImageUrl ?? '',
     };

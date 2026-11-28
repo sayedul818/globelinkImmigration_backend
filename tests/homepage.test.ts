@@ -5,6 +5,7 @@ import { signAccessToken } from '../src/auth/security.js';
 import { loadConfig } from '../src/config/env.js';
 import { DEFAULT_SECTIONS, DEFAULT_SITE_SETTINGS, blankSectionBody } from '../src/homepage/defaults.js';
 import { SECTION_TYPES, parseSectionBody, siteSettingsSchema } from '../src/homepage/schemas.js';
+import { sentenceExcerpt } from '../src/homepage/service.js';
 
 describe('homepage CMS validation', () => {
   it('accepts every seeded default section', () => {
@@ -94,5 +95,26 @@ describe('homepage CMS access control', () => {
         .set('Authorization', `Bearer ${token(role)}`);
       expect(response.status, role).toBe(403);
     }
+  });
+});
+
+describe('homepage card excerpts', () => {
+  const segi =
+    'SEGi University is a leading private university in Malaysia, established in 1977. Its flagship campus is located in Kota Damansara, Selangor, offering a wide range of foundation, undergraduate and postgraduate programmes across business, IT, engineering, health sciences, medicine, dentistry, law, hospitality, psychology and other disciplines. SEGi has a strong international student community.';
+
+  it('keeps short descriptions unchanged', () => {
+    expect(sentenceExcerpt('A short description.', 320)).toBe('A short description.');
+  });
+
+  it('ends on a whole sentence instead of cutting mid-word', () => {
+    const excerpt = sentenceExcerpt(segi, 320);
+    expect(excerpt).toBe('SEGi University is a leading private university in Malaysia, established in 1977.');
+    expect(excerpt.endsWith('…')).toBe(false);
+  });
+
+  it('falls back to a plain cut when the first sentence is too long', () => {
+    const excerpt = sentenceExcerpt('word '.repeat(100).trim(), 50);
+    expect(excerpt.length).toBeLessThanOrEqual(50);
+    expect(excerpt.endsWith('…')).toBe(true);
   });
 });

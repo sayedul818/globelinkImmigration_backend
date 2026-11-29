@@ -53,7 +53,7 @@ describe('portal helpers', () => {
     for (const password of passwords) expect(password).toMatch(/^glk-[A-HJ-KM-NP-Z2-9]{4}-[A-HJ-KM-NP-Z2-9]{4}$/);
   });
 
-  it('accepts an optional portal password on a job application, but not a short one', () => {
+  it('accepts a job application without any account fields', () => {
     const base = {
       firstName: 'A',
       lastName: 'B',
@@ -63,8 +63,6 @@ describe('portal helpers', () => {
       consent: true,
     };
     expect(applicationInputSchema.safeParse(base).success).toBe(true);
-    expect(applicationInputSchema.safeParse({ ...base, account: { password: 'longenough1' } }).success).toBe(true);
-    expect(applicationInputSchema.safeParse({ ...base, account: { password: 'short' } }).success).toBe(false);
   });
 });
 

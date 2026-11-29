@@ -7,7 +7,7 @@ import { AppError } from '../middleware/error-handler.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { slugify } from '../lib/slug.js';
 import { objectId } from '../lib/validation.js';
-import { hashPassword, verifyAccessToken } from '../auth/security.js';
+import { verifyAccessToken } from '../auth/security.js';
 import { User } from '../models/user.js';
 import { notifyUser } from '../portal/notify.js';
 import {
@@ -76,8 +76,6 @@ export const applicationInputSchema = z.object({
   }),
   consent: z.literal(true, { error: 'Please agree to the privacy notice.' }),
   website: z.string().optional(),
-  // Optional: create an applicant portal login to track this application.
-  account: z.object({ password: z.string().min(8, 'Use at least 8 characters for your portal password.').max(200) }).optional(),
 });
 
 /** Fields safe to show on the public website. */
@@ -106,6 +104,21 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Applicants must be signed in with an applicant (portal) account to apply. */
+function applicantFrom(request: Request, config: AppConfig): string {
+  const bearer = request.headers.authorization?.startsWith('Bearer ') ? request.headers.authorization.slice(7) : '';
+  if (bearer) {
+    try {
+      const claims = verifyAccessToken(bearer, config);
+      if (claims.role === 'CUSTOMER') return claims.sub;
+      throw new AppError('Staff accounts cannot apply. Sign in with an applicant account.', 403);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+    }
+  }
+  throw new AppError('Please create an account or sign in to apply for this job.', 401);
+}
+
 export function createCareersRouter(config: AppConfig): Router {
   const router = Router();
 
@@ -125,9 +138,42 @@ export function createCareersRouter(config: AppConfig): Router {
     response.json({ ...job, acceptingApplications: isAcceptingApplications(job) });
   }));
 
+  /** The signed-in applicant's application for this job, if they already applied (by account or email). */
+  async function existingApplication(jobId: unknown, userId: string) {
+    const user = await User.findById(userId).select('email').lean();
+    return JobApplication.findOne({
+      jobId,
+      $or: [{ portalUserId: new Types.ObjectId(userId) }, ...(user?.email ? [{ email: user.email }] : [])],
+    })
+      .select('status createdAt')
+      .lean();
+  }
+
+  router.get('/public/jobs/:slug/my-application', wrap(async (request, response) => {
+    const userId = applicantFrom(request, config);
+    const job = await JobPost.findOne({ slug: request.params['slug'] }).select('_id').lean();
+    if (!job) throw new AppError('This job is no longer available.', 404);
+    const application = await existingApplication(job._id, userId);
+    response.json(
+      application
+        ? {
+            applied: true,
+            application: {
+              id: String(application._id),
+              reference: String(application._id).slice(-6).toUpperCase(),
+              status: application.status,
+              createdAt: application.createdAt,
+            },
+          }
+        : { applied: false },
+    );
+  }));
+
   router.post('/public/jobs/:slug/cv-upload', uploadLimiter, wrap(async (request, response) => {
+    const userId = applicantFrom(request, config);
     const job = await JobPost.findOne({ slug: request.params['slug'] }).select('status deadline').lean();
     if (!job || !isAcceptingApplications(job)) throw new AppError('This job is no longer accepting applications.', 410);
+    if (await existingApplication(job._id, userId)) throw new AppError('You have already applied for this job. Follow it in your portal.', 409);
     response.json(cvUploadSignature(config));
   }));
 
@@ -137,6 +183,7 @@ export function createCareersRouter(config: AppConfig): Router {
       response.status(202).json({ received: true });
       return;
     }
+    const portalUserId = applicantFrom(request, config);
     const parsed = applicationInputSchema.safeParse(request.body);
     if (!parsed.success) throw new AppError(parsed.error.issues[0]?.message ?? 'Please check the form and try again.', 400);
     const input = parsed.data;
@@ -144,8 +191,8 @@ export function createCareersRouter(config: AppConfig): Router {
     const job = await JobPost.findOne({ slug: request.params['slug'] }).select('title status deadline').lean();
     if (!job || !isAcceptingApplications(job)) throw new AppError('This job is no longer accepting applications.', 410);
     if (!isCvPublicId(input.cv.publicId)) throw new AppError('Please upload your CV again.', 400);
-    if (await JobApplication.exists({ jobId: job._id, email: input.email })) {
-      throw new AppError('You have already applied for this job with this email address.', 409);
+    if ((await existingApplication(job._id, portalUserId)) || (await JobApplication.exists({ jobId: job._id, email: input.email }))) {
+      throw new AppError('You have already applied for this job. Follow it in your portal.', 409);
     }
     const stored = await findCv(config, input.cv.publicId);
     if (!stored) throw new AppError('We could not find your uploaded CV. Please upload it again.', 400);
@@ -154,35 +201,9 @@ export function createCareersRouter(config: AppConfig): Router {
       throw new AppError('Your CV must be 5 MB or smaller.', 400);
     }
 
-    const { consent, website, cv, account, ...details } = input;
+    const { consent, website, cv, ...details } = input;
     void consent, void website;
 
-    // Link the application to a portal login: the signed-in applicant, or a new account.
-    let portalUserId: string | undefined;
-    const bearer = request.headers.authorization?.startsWith('Bearer ') ? request.headers.authorization.slice(7) : '';
-    if (bearer) {
-      try {
-        const claims = verifyAccessToken(bearer, config);
-        if (claims.role === 'CUSTOMER') portalUserId = claims.sub;
-      } catch {
-        /* Not signed in: treat as a normal application. */
-      }
-    }
-    let accountCreated = false;
-    if (!portalUserId && account) {
-      if (await User.exists({ email: input.email })) {
-        throw new AppError('A portal account already exists for this email. Sign in to the applicant portal first, then apply, or untick "Create a portal account".', 409);
-      }
-      const user = await User.create({
-        email: input.email,
-        passwordHash: await hashPassword(account.password),
-        firstName: input.firstName,
-        lastName: input.lastName,
-        role: 'CUSTOMER',
-      });
-      portalUserId = String(user._id);
-      accountCreated = true;
-    }
     try {
       const application = await JobApplication.create({
         ...details,
@@ -191,9 +212,9 @@ export function createCareersRouter(config: AppConfig): Router {
         cv: { publicId: cv.publicId, originalName: cv.originalName, bytes: stored.bytes },
         consentAt: new Date(),
         statusHistory: [{ status: 'NEW', changedAt: new Date() }],
-        ...(portalUserId ? { portalUserId } : {}),
+        portalUserId,
       });
-      response.status(201).json({ received: true, reference: application._id.toString().slice(-6).toUpperCase(), portalLinked: Boolean(portalUserId), accountCreated });
+      response.status(201).json({ received: true, reference: application._id.toString().slice(-6).toUpperCase(), portalLinked: true });
     } catch (error) {
       if ((error as { code?: number }).code === 11000) {
         throw new AppError('You have already applied for this job with this email address.', 409);

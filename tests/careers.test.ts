@@ -107,3 +107,27 @@ describe('private CV links', () => {
     expect(url.searchParams.get('signature')).toMatch(/^[a-f0-9]{40}$/);
   });
 });
+
+describe('applying requires an applicant account', () => {
+  it('asks signed-out visitors to create an account before uploading a CV or applying', async () => {
+    const app = createApp();
+    const upload = await request(app).post('/api/v1/careers/public/jobs/any-job/cv-upload');
+    expect(upload.status).toBe(401);
+    const apply = await request(app)
+      .post('/api/v1/careers/public/jobs/any-job/apply')
+      .send({ firstName: 'A', lastName: 'B', email: 'a@example.com', phone: '01700000000', cv: { publicId: 'globelink/careers/cv/x.pdf' }, consent: true });
+    expect(apply.status).toBe(401);
+    expect(apply.body.error.message).toMatch(/create an account or sign in/);
+  });
+
+  it('does not let staff accounts apply', async () => {
+    const response = await request(createApp()).post('/api/v1/careers/public/jobs/any-job/cv-upload').set('Authorization', `Bearer ${tokenFor('EDUCATION_COUNSELLOR')}`);
+    expect(response.status).toBe(403);
+  });
+});
+
+describe('already applied check', () => {
+  it('needs an applicant sign-in', async () => {
+    expect((await request(createApp()).get('/api/v1/careers/public/jobs/any-job/my-application')).status).toBe(401);
+  });
+});

@@ -12,14 +12,15 @@ import { CV_MAX_BYTES, cvDownloadUrl, cvUploadSignature, deleteCv, findCv, isCvP
    Job applications in the applicant (careers) portal.
    Applicants see the job, their submitted application and its progress,
    and can edit it (including the CV) while it is still Received or
-   Under review. Internal staff notes are never shared.
+   Under review. Internal staff notes are never shared; only the notes
+   staff explicitly share (sharedNotes) are shown.
    ===================================================================== */
 
 const EDITABLE_STATUSES = ['NEW', 'REVIEWING'];
 const PUBLIC_JOB_FIELDS =
   'title slug department location employmentType workplace experience salary vacancies summary description responsibilities requirements benefits deadline status publishedAt';
 const APPLICANT_FIELDS =
-  'jobId jobTitle firstName lastName email phone currentLocation experienceYears currentPosition expectedSalary noticePeriod linkedInUrl portfolioUrl coverLetter cv.originalName cv.bytes status statusHistory createdAt updatedAt editedAt';
+  'jobId jobTitle firstName lastName email phone currentLocation experienceYears currentPosition expectedSalary noticePeriod linkedInUrl portfolioUrl coverLetter cv.originalName cv.bytes status statusHistory sharedNotes._id sharedNotes.text sharedNotes.authorName sharedNotes.createdAt createdAt updatedAt editedAt';
 
 const editSchema = applicationInputSchema
   .pick({

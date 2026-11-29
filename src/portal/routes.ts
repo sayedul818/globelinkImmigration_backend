@@ -90,7 +90,7 @@ export function createPortalRouter(config: AppConfig): Router {
       const [workflow, visaCases, jobApplications, uploads, notifications] = await Promise.all([
         student ? StudentWorkflow.findOne({ studentId: student._id }).lean() : null,
         student ? VisaCase.find({ studentId: student._id }).populate('countryId', 'name').sort({ updatedAt: -1 }).lean() : [],
-        JobApplication.find({ portalUserId: user._id }).select('jobTitle status createdAt updatedAt').sort({ createdAt: -1 }).lean(),
+        JobApplication.find({ portalUserId: user._id }).select('jobTitle status sharedNotes.createdAt createdAt updatedAt').sort({ createdAt: -1 }).lean(),
         student
           ? StudentDocument.find({ studentId: student._id, uploadedVia: 'PORTAL' })
               .select('checklistItem originalName status reviewNote createdAt sizeBytes')
@@ -176,6 +176,8 @@ export function createPortalRouter(config: AppConfig): Router {
           reference: String(application._id).slice(-6).toUpperCase(),
           jobTitle: application.jobTitle,
           status: application.status,
+          noteCount: application.sharedNotes?.length ?? 0,
+          lastNoteAt: application.sharedNotes?.at(-1)?.createdAt ?? null,
           createdAt: application.createdAt,
           updatedAt: application.updatedAt,
         })),

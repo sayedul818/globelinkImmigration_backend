@@ -363,6 +363,38 @@ export function createCareersRouter(config: AppConfig): Router {
     response.json(application);
   }));
 
+  // Notes shared with the applicant: they appear in the applicant's portal.
+  const sharedNoteSchema = z.object({ text: z.string().trim().min(1, 'Write a note first.').max(2000) });
+
+  router.post('/applications/:id/shared-notes', requirePermission('careers.manage'), wrap(async (request, response) => {
+    const id = objectId.parse(request.params['id']);
+    const { text } = sharedNoteSchema.parse(request.body);
+    const author = await User.findById(request.auth!.userId).select('firstName lastName').lean();
+    const authorName = author ? `${author.firstName ?? ''} ${author.lastName ?? ''}`.trim() : '';
+    const application = await JobApplication.findByIdAndUpdate(
+      id,
+      { $push: { sharedNotes: { text, authorId: request.auth!.userId, authorName, createdAt: new Date() } } },
+      { new: true, runValidators: true },
+    ).populate('reviewedBy', 'firstName lastName');
+    if (!application) throw new AppError('Application was not found.', 404);
+    if (application.portalUserId) {
+      await notifyUser(application.portalUserId, 'APPLICATION_UPDATE', 'New note from the hiring team', `There is a new note on your application for ${application.jobTitle}.`);
+    }
+    response.status(201).json(application);
+  }));
+
+  router.delete('/applications/:id/shared-notes/:noteId', requirePermission('careers.manage'), wrap(async (request, response) => {
+    const id = objectId.parse(request.params['id']);
+    const noteId = objectId.parse(request.params['noteId']);
+    const application = await JobApplication.findByIdAndUpdate(
+      id,
+      { $pull: { sharedNotes: { _id: new Types.ObjectId(noteId) } } },
+      { new: true },
+    ).populate('reviewedBy', 'firstName lastName');
+    if (!application) throw new AppError('Application was not found.', 404);
+    response.json(application);
+  }));
+
   router.delete('/applications/:id', requirePermission('careers.manage'), wrap(async (request, response) => {
     const application = await JobApplication.findByIdAndDelete(objectId.parse(request.params['id']));
     if (!application) throw new AppError('Application was not found.', 404);

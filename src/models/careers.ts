@@ -69,6 +69,19 @@ const jobApplicationSchema = new Schema(
       type: [{ _id: false, status: { type: String, trim: true }, changedAt: { type: Date, default: Date.now } }],
       default: [],
     },
+    // Notes staff chose to share with the applicant (shown in their portal).
+    // The separate `notes` field above stays internal to staff.
+    sharedNotes: {
+      type: [
+        {
+          text: { type: String, required: true, trim: true },
+          authorId: { type: Schema.Types.ObjectId, ref: 'User' },
+          authorName: { type: String, trim: true },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
     // Last time the applicant edited the application in the portal.
     editedAt: { type: Date },
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },

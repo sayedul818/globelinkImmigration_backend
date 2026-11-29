@@ -131,3 +131,25 @@ describe('already applied check', () => {
     expect((await request(createApp()).get('/api/v1/careers/public/jobs/any-job/my-application')).status).toBe(401);
   });
 });
+
+describe('notes shared with the applicant', () => {
+  const url = '/api/v1/careers/applications/507f1f77bcf86cd799439012/shared-notes';
+
+  it('can only be added by careers managers', async () => {
+    expect((await request(createApp()).post(url).send({ text: 'Hi' })).status).toBe(401);
+    const counsellor = await request(createApp()).post(url).set('Authorization', `Bearer ${tokenFor('EDUCATION_COUNSELLOR')}`).send({ text: 'Hi' });
+    expect(counsellor.status).toBe(403);
+    const applicant = await request(createApp()).post(url).set('Authorization', `Bearer ${tokenFor('CUSTOMER')}`).send({ text: 'Hi' });
+    expect(applicant.status).toBe(403);
+  });
+
+  it('rejects an empty note before touching the database', async () => {
+    const response = await request(createApp()).post(url).set('Authorization', `Bearer ${tokenFor('SUPER_ADMIN')}`).send({ text: '   ' });
+    expect(response.status).toBe(400);
+  });
+
+  it('rejects a bad note id when removing', async () => {
+    const response = await request(createApp()).delete(`${url}/not-an-id`).set('Authorization', `Bearer ${tokenFor('SUPER_ADMIN')}`);
+    expect(response.status).toBe(400);
+  });
+});

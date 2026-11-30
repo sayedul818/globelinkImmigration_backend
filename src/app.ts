@@ -18,6 +18,9 @@ import { createHomepageRouter } from './homepage/routes.js';
 import { createOutreachRouter } from './outreach/routes.js';
 import { createCareersRouter } from './careers/routes.js';
 import { createCertificatesRouter } from './certificates/routes.js';
+import { createHrLettersRouter } from './hr-letters/routes.js';
+import { createHrRouter } from './hr/routes.js';
+import { createIdCardsRouter } from './id-cards/routes.js';
 import { cors, resolveAllowedOrigins } from './middleware/cors.js';
 
 export function createApp() {
@@ -53,6 +56,9 @@ export function createApp() {
   app.use('/api/v1/outreach', createOutreachRouter(config));
   app.use('/api/v1/careers', createCareersRouter(config));
   app.use('/api/v1/certificates', createCertificatesRouter(config));
+  app.use('/api/v1/hr-letters', createHrLettersRouter(config));
+  app.use('/api/v1/hr', createHrRouter(config));
+  app.use('/api/v1/id-cards', createIdCardsRouter(config));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

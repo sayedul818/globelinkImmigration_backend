@@ -5,6 +5,7 @@ import { AppError } from '../middleware/error-handler.js';
 import { User } from '../models/user.js';
 import { Lead } from '../models/crm.js';
 import { RefreshToken } from '../models/refresh-token.js';
+import { canAssignRole, canManageAccount } from '../hr/routes.js';
 import { hashPassword, hashToken, refreshTokenExpiry, signAccessToken, signRefreshToken, verifyPassword, verifyRefreshToken } from './security.js';
 import { requireAuth, requirePermission } from './middleware.js';
 import { rateLimit } from '../lib/rate-limit.js';
@@ -161,6 +162,8 @@ export function createAuthRouter(config: AppConfig): Router {
   router.post('/employees', requireAuth(config), requirePermission('employee.create'), async (request, response, next) => {
     try {
       const input = employeeSchema.parse(request.body);
+      if (!canAssignRole(request.auth!.role, input.role)) throw new AppError('You cannot give an account this role.', 403);
+      if (await User.exists({ email: input.email.toLowerCase() })) throw new AppError('An account with this email already exists.', 409);
       const user = await User.create({ ...input, email: input.email.toLowerCase(), passwordHash: await hashPassword(input.password) });
       response.status(201).json({ id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, isActive: user.isActive });
     } catch (error) { next(error); }
@@ -169,6 +172,12 @@ export function createAuthRouter(config: AppConfig): Router {
   router.patch('/employees/:id', requireAuth(config), requirePermission('employee.update'), async (request, response, next) => {
     try {
       const input = employeeSchema.partial().omit({ password: true }).parse(request.body);
+      const target = await User.findById(request.params['id']).select('role').lean();
+      if (!target) throw new AppError('Employee was not found.', 404);
+      if (!canManageAccount(request.auth!.role, target.role)) throw new AppError('Only the super admin can edit this account.', 403);
+      if (input.role && input.role !== target.role && (String(request.params['id']) === request.auth!.userId || !canAssignRole(request.auth!.role, input.role))) {
+        throw new AppError('You cannot give an account this role.', 403);
+      }
       const user = await User.findByIdAndUpdate(request.params['id'], input, { new: true, runValidators: true }).select('-passwordHash');
       if (!user) throw new AppError('Employee was not found.', 404);
       response.json(user);
@@ -177,7 +186,12 @@ export function createAuthRouter(config: AppConfig): Router {
 
   router.post('/employees/:id/deactivate', requireAuth(config), requirePermission('employee.deactivate'), async (request, response, next) => {
     try {
-      const user = await User.findByIdAndUpdate(request.params['id'], { isActive: false }, { new: true }).select('-passwordHash');
+      const target = await User.findById(request.params['id']).select('role').lean();
+      if (!target) throw new AppError('Employee was not found.', 404);
+      if (!canManageAccount(request.auth!.role, target.role) || String(request.params['id']) === request.auth!.userId) {
+        throw new AppError('You cannot deactivate this account.', 403);
+      }
+      const user = await User.findByIdAndUpdate(request.params['id'], { isActive: false, deactivatedAt: new Date() }, { new: true }).select('-passwordHash');
       if (!user) throw new AppError('Employee was not found.', 404);
       await RefreshToken.updateMany({ userId: user._id, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } });
       response.json(user);

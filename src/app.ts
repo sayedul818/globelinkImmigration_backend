@@ -21,6 +21,7 @@ import { createCertificatesRouter } from './certificates/routes.js';
 import { createHrLettersRouter } from './hr-letters/routes.js';
 import { createHrRouter } from './hr/routes.js';
 import { createIdCardsRouter } from './id-cards/routes.js';
+import { createDashboardRouter } from './dashboard/routes.js';
 import { cors, resolveAllowedOrigins } from './middleware/cors.js';
 
 export function createApp() {
@@ -59,6 +60,7 @@ export function createApp() {
   app.use('/api/v1/hr-letters', createHrLettersRouter(config));
   app.use('/api/v1/hr', createHrRouter(config));
   app.use('/api/v1/id-cards', createIdCardsRouter(config));
+  app.use('/api/v1/dashboard', createDashboardRouter(config));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

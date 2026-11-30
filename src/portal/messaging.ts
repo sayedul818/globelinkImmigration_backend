@@ -24,7 +24,7 @@ import { notifyStudent } from './notify.js';
 export const COUNSELLOR_ROLES = ['EDUCATION_COUNSELLOR', 'SENIOR_EDUCATION_COUNSELLOR'];
 /** Staff who can be assigned to students. */
 export const ASSIGNABLE_ROLES = ['EDUCATION_COUNSELLOR', 'SENIOR_EDUCATION_COUNSELLOR', 'EDUCATION_MANAGER', 'SUPER_ADMIN'];
-const MANAGER_ROLES = ['SUPER_ADMIN', 'EDUCATION_MANAGER'];
+const MANAGER_ROLES = ['SUPER_ADMIN', 'CEO', 'MANAGING_DIRECTOR', 'EDUCATION_MANAGER'];
 
 const isCounsellor = (request: Request) => COUNSELLOR_ROLES.includes(request.auth!.role);
 export const isManager = (request: Request) => MANAGER_ROLES.includes(request.auth!.role);

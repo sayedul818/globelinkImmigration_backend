@@ -32,6 +32,11 @@ export function requireRoles(...roles: string[]): RequestHandler {
   };
 }
 
+/** Whether a role has a permission (used by tests and role pickers). */
+export function hasPermission(role: string, permission: string): boolean {
+  return (rolePermissions[role] ?? []).includes(permission);
+}
+
 export function requirePermission(permission: string): RequestHandler {
   return (request, _response, next) => {
     const permissions = rolePermissions[request.auth?.role ?? ''] ?? [];
@@ -42,15 +47,34 @@ export function requirePermission(permission: string): RequestHandler {
 
 const rolePermissions: Record<string, string[]> = {
   SUPER_ADMIN: ['employee.read', 'employee.create', 'employee.update', 'employee.deactivate', 'role.manage', 'lead.read', 'lead.create', 'lead.update', 'lead.assign', 'lead.convert', 'consultation.manage', 'followup.manage', 'country.read', 'country.manage', 'university.read', 'university.manage', 'program.read', 'program.manage', 'scholarship.read', 'scholarship.manage', 'student.read', 'student.create', 'student.update', 'application.read', 'application.create', 'application.update', 'document.read', 'document.upload', 'document.review', 'visa.read', 'visa.create', 'visa.assign', 'visa.update', 'visa.requirement.manage', 'invoice.create', 'invoice.read', 'payment.create', 'payment.read', 'payment.refund', 'expense.create', 'expense.read', 'commission.manage', 'portal.self.read', 'portal.ticket.create', 'support.ticket.manage', 'content.manage', 'media.upload', 'report.view', 'report.export', 'outreach.read', 'outreach.manage', 'careers.read', 'careers.manage', 'certificate.manage', 'hr.letters', 'hr.idcards', 'hr.dashboard'],
-  CEO: ['employee.read', 'hr.dashboard', 'lead.read', 'careers.read', 'careers.manage', 'certificate.manage', 'hr.letters', 'hr.idcards'],
-  MANAGING_DIRECTOR: ['employee.read', 'hr.dashboard', 'lead.read', 'careers.read', 'careers.manage', 'certificate.manage', 'hr.letters', 'hr.idcards'],
+  // Executive Management (CEO, MD): see the full system; set below from SUPER_ADMIN.
+  CEO: [],
+  MANAGING_DIRECTOR: [],
   HR_MANAGER: ['employee.read', 'employee.create', 'employee.update', 'employee.deactivate', 'hr.dashboard', 'careers.read', 'careers.manage', 'certificate.manage', 'hr.letters', 'hr.idcards'],
   EDUCATION_MANAGER: ['lead.read', 'lead.create', 'lead.update', 'lead.assign', 'lead.convert', 'consultation.manage', 'followup.manage', 'country.read', 'country.manage', 'university.read', 'university.manage', 'program.read', 'program.manage', 'scholarship.read', 'scholarship.manage', 'student.read', 'student.create', 'student.update', 'application.read', 'application.create', 'application.update', 'document.read', 'document.upload', 'document.review', 'visa.read', 'visa.create', 'visa.assign', 'visa.update', 'visa.requirement.manage', 'invoice.create', 'invoice.read', 'payment.create', 'payment.read', 'expense.read', 'support.ticket.manage', 'content.manage', 'media.upload', 'report.view', 'report.export'],
   SENIOR_EDUCATION_COUNSELLOR: ['country.read', 'university.read', 'program.read', 'scholarship.read', 'student.read', 'student.create', 'student.update', 'application.read', 'application.create', 'application.update', 'document.read', 'document.upload', 'document.review', 'visa.read', 'visa.create', 'visa.update', 'support.ticket.manage'],
   EDUCATION_COUNSELLOR: ['country.read', 'university.read', 'program.read', 'scholarship.read', 'student.read', 'student.create', 'student.update', 'application.read', 'application.create', 'application.update', 'document.read', 'document.upload', 'visa.read', 'visa.create', 'visa.update', 'support.ticket.manage', 'report.view'],
   VISA_OFFICER: ['visa.read', 'visa.update', 'visa.assign'],
   CUSTOMER: ['portal.self.read', 'portal.ticket.create'],
-  ACCOUNTANT: [],
-  MARKETING_MANAGER: [],
+  // Marketing Department
+  MARKETING_MANAGER: ['lead.read', 'lead.create', 'lead.update', 'lead.assign', 'lead.convert', 'consultation.manage', 'followup.manage', 'content.manage', 'media.upload', 'outreach.read', 'outreach.manage', 'report.view', 'report.export'],
+  MARKETING_EXECUTIVE: ['lead.read', 'lead.create', 'lead.update', 'consultation.manage', 'followup.manage', 'content.manage', 'media.upload', 'outreach.read', 'outreach.manage', 'report.view'],
+  MARKETING_INTERN: ['lead.read', 'lead.create', 'followup.manage'],
+  // HR Department (HR_MANAGER above is the head)
+  HR_EXECUTIVE: ['employee.read', 'hr.dashboard', 'careers.read', 'careers.manage', 'certificate.manage', 'hr.letters', 'hr.idcards'],
+  HR_INTERN: ['employee.read', 'hr.dashboard', 'careers.read'],
+  // Creative Content & Media Department: tools come later.
+  CREATIVE_HEAD: [],
+  CREATIVE_STAFF: [],
+  // Finance Department
+  FINANCE_HEAD: ['invoice.create', 'invoice.read', 'payment.create', 'payment.read', 'payment.refund', 'expense.create', 'expense.read', 'commission.manage', 'report.view', 'report.export'],
+  ACCOUNTANT: ['invoice.create', 'invoice.read', 'payment.create', 'payment.read', 'expense.create', 'expense.read', 'report.view'],
+  FINANCE_INTERN: ['invoice.read', 'payment.read', 'expense.read'],
   SUPPORT_AGENT: [],
 };
+
+// Executive Management sees and works across every department. Only the super
+// admin manages roles (and only the super admin gives the top roles).
+rolePermissions['CEO'] = (rolePermissions['SUPER_ADMIN'] ?? []).filter((permission) => permission !== 'role.manage');
+rolePermissions['MANAGING_DIRECTOR'] = rolePermissions['CEO'];
+

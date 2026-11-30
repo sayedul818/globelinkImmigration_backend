@@ -89,7 +89,7 @@ describe('homepage CMS access control', () => {
 
   it('rejects roles without content management permission', async () => {
     const app = createApp();
-    for (const role of ['CUSTOMER', 'EDUCATION_COUNSELLOR', 'VISA_OFFICER', 'CEO']) {
+    for (const role of ['CUSTOMER', 'EDUCATION_COUNSELLOR', 'VISA_OFFICER', 'HR_EXECUTIVE', 'FINANCE_HEAD']) {
       const response = await request(app)
         .get('/api/v1/homepage/admin/preview')
         .set('Authorization', `Bearer ${token(role)}`);

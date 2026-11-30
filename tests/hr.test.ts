@@ -4,6 +4,7 @@ import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config/env.js';
 import { signAccessToken } from '../src/auth/security.js';
 import { canAssignRole, canManageAccount, employeeInputSchema } from '../src/hr/routes.js';
+import { hasPermission } from '../src/auth/middleware.js';
 
 const tokenFor = (role: string) =>
   signAccessToken({ sub: '507f1f77bcf86cd799439011', email: `${role.toLowerCase()}@example.com`, role }, loadConfig());
@@ -19,8 +20,8 @@ describe('HR access', () => {
     }
   });
 
-  it('lets CEO and managing director view but not add employees', async () => {
-    for (const role of ['CEO', 'MANAGING_DIRECTOR']) {
+  it('lets only HR leads and executive management add employees', async () => {
+    for (const role of ['HR_EXECUTIVE', 'HR_INTERN', 'EDUCATION_MANAGER', 'FINANCE_HEAD']) {
       const response = await request(createApp())
         .post('/api/v1/hr/employees')
         .set('Authorization', `Bearer ${tokenFor(role)}`)
@@ -80,5 +81,41 @@ describe('HR role rules', () => {
     expect(parsed.hrProfile.joiningDate?.toISOString()).toBe('2026-02-20T00:00:00.000Z');
     expect(parsed.hrProfile.employmentType).toBeUndefined();
     expect(employeeInputSchema.parse({ firstName: 'A', lastName: 'B', email: 'a@example.com', role: 'ACCOUNTANT' }).hrProfile).toBeDefined();
+  });
+});
+
+describe('department roles', () => {
+  const allow = async (role: string, path: string) =>
+    (await request(createApp()).get(path).set('Authorization', `Bearer ${tokenFor(role)}`)).status !== 403;
+
+  it('give each department its own modules', async () => {
+    expect(hasPermission('HR_EXECUTIVE', 'hr.dashboard')).toBe(true);
+    expect(hasPermission('HR_EXECUTIVE', 'employee.create')).toBe(false);
+    expect(hasPermission('MARKETING_EXECUTIVE', 'outreach.manage')).toBe(true);
+    expect(hasPermission('MARKETING_MANAGER', 'content.manage')).toBe(true);
+    expect(hasPermission('FINANCE_HEAD', 'payment.refund')).toBe(true);
+    expect(hasPermission('ACCOUNTANT', 'payment.refund')).toBe(false);
+    // Denied requests stop before touching the database.
+    expect(await allow('HR_INTERN', '/api/v1/hr-letters')).toBe(false);
+    expect(await allow('MARKETING_INTERN', '/api/v1/outreach/emails')).toBe(false);
+    expect(await allow('FINANCE_INTERN', '/api/v1/hr/overview')).toBe(false);
+    expect(await allow('CREATIVE_STAFF', '/api/v1/crm/leads')).toBe(false);
+  });
+
+  it('let HR give department roles but not top roles', () => {
+    for (const role of ['MARKETING_EXECUTIVE', 'HR_EXECUTIVE', 'CREATIVE_HEAD', 'FINANCE_HEAD', 'FINANCE_INTERN']) expect(canAssignRole('HR_MANAGER', role)).toBe(true);
+    expect(canAssignRole('HR_MANAGER', 'HR_MANAGER')).toBe(false);
+  });
+});
+
+describe('executive management', () => {
+  it('lets the CEO and MD see every department but not manage roles', () => {
+    for (const role of ['CEO', 'MANAGING_DIRECTOR']) {
+      for (const permission of ['lead.read', 'content.manage', 'outreach.manage', 'student.read', 'visa.read', 'invoice.read', 'employee.create', 'hr.idcards']) {
+        expect(hasPermission(role, permission)).toBe(true);
+      }
+      expect(hasPermission(role, 'role.manage')).toBe(false);
+      expect(canAssignRole(role, 'SUPER_ADMIN')).toBe(false);
+    }
   });
 });

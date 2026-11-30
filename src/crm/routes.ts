@@ -100,7 +100,7 @@ export function createCrmRouter(config: AppConfig): Router {
       if (query.status) filter['status'] = query.status;
       if (query.source === 'website') filter['source'] = WEBSITE_CONSULTATION_SOURCE;
       if (query.assignedTo) filter['assignedTo'] = query.assignedTo;
-      if (['EDUCATION_COUNSELLOR', 'SENIOR_EDUCATION_COUNSELLOR'].includes(request.auth!.role)) {
+      if (['EDUCATION_COUNSELLOR', 'SENIOR_EDUCATION_COUNSELLOR', 'MARKETING_INTERN'].includes(request.auth!.role)) {
         filter['$or'] = [{ assignedTo: request.auth!.userId }, { createdBy: request.auth!.userId }];
       }
       if (query.search) {

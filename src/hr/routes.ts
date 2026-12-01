@@ -13,6 +13,9 @@ import { EMPLOYMENT_TYPES, USER_ROLES, User } from '../models/user.js';
 import { JobApplication, JobPost } from '../models/careers.js';
 import { Certificate } from '../models/certificate.js';
 import { HrLetter } from '../models/hr-letter.js';
+import { Student } from '../models/education.js';
+import { Lead } from '../models/crm.js';
+import { SupportTicket } from '../models/communication.js';
 
 /* =====================================================================
    HR Management API (/api/v1/hr)
@@ -295,6 +298,21 @@ export function createHrRouter(config: AppConfig): Router {
     const employee = await User.findByIdAndUpdate(id, { isActive: false, deactivatedAt: new Date() }, { new: true }).select(EMPLOYEE_FIELDS).lean();
     await RefreshToken.updateMany({ userId: id, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } });
     response.json(employee);
+  }));
+
+  /** Removes an employee for good. Their students, leads and open conversations are released for reassignment. */
+  router.delete('/employees/:id', requirePermission('employee.deactivate'), wrap(async (request, response) => {
+    const id = await manageable(request);
+    if (String(id) === request.auth!.userId) throw new AppError('You cannot delete your own account.', 403);
+    const userId = new Types.ObjectId(String(id));
+    await Promise.all([
+      RefreshToken.deleteMany({ userId }),
+      Student.updateMany({ counsellorId: userId }, { $unset: { counsellorId: 1 } }),
+      Lead.updateMany({ assignedTo: userId }, { $unset: { assignedTo: 1 } }),
+      SupportTicket.updateMany({ assignedTo: userId, status: { $nin: ['RESOLVED', 'CLOSED'] } }, { $unset: { assignedTo: 1 } }),
+    ]);
+    await User.findByIdAndDelete(userId);
+    response.status(204).end();
   }));
 
   router.post('/employees/:id/reactivate', requirePermission('employee.deactivate'), wrap(async (request, response) => {

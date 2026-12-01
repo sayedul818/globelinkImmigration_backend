@@ -119,3 +119,14 @@ describe('executive management', () => {
     }
   });
 });
+
+describe('deleting employees', () => {
+  it('is only for HR heads and executive management, before any database work', async () => {
+    const url = '/api/v1/hr/employees/507f1f77bcf86cd799439012';
+    expect((await request(createApp()).delete(url)).status).toBe(401);
+    for (const role of ['HR_EXECUTIVE', 'HR_INTERN', 'EDUCATION_MANAGER', 'ACCOUNTANT']) {
+      expect((await request(createApp()).delete(url).set('Authorization', `Bearer ${tokenFor(role)}`)).status).toBe(403);
+    }
+    expect((await request(createApp()).delete('/api/v1/hr/employees/not-an-id').set('Authorization', `Bearer ${tokenFor('HR_MANAGER')}`)).status).toBe(400);
+  });
+});

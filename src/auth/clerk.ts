@@ -71,3 +71,26 @@ export async function clerkIdentity(token: string, config: AppConfig): Promise<C
     lastName: user.lastName?.trim() ?? '',
   };
 }
+
+/**
+ * Deletes the Clerk sign-in(s) for this email, so the person can create a new account
+ * with it. Returns false when Clerk could not be reached (nothing else depends on it).
+ */
+export async function removeClerkAccounts(config: AppConfig, email: string, clerkUserId?: string | null): Promise<boolean> {
+  if (!clerkEnabled(config)) return true;
+  try {
+    const clerk = clerkClient(config.CLERK_SECRET_KEY);
+    const { data } = await clerk.users.getUserList({ emailAddress: [email], limit: 10 });
+    const ids = new Set(data.map((user) => user.id));
+    if (clerkUserId) ids.add(clerkUserId);
+    for (const id of ids) {
+      await clerk.users.deleteUser(id).catch((error: { status?: number }) => {
+        if (error?.status !== 404) throw error;
+      });
+    }
+    return true;
+  } catch (error) {
+    console.error('Could not remove the Clerk account', error);
+    return false;
+  }
+}

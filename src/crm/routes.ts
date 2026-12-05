@@ -8,6 +8,10 @@ import { Consultation, CrmActivity, CustomerProfile, FollowUp, Lead, LEAD_PIPELI
 import { Conversation } from '../models/inbox.js';
 import { MetaConnection } from '../models/meta.js';
 import { User } from '../models/user.js';
+import { Student } from '../models/education.js';
+import { Notification } from '../models/communication.js';
+import { RefreshToken } from '../models/refresh-token.js';
+import { removeClerkAccounts } from '../auth/clerk.js';
 import { rateLimit } from '../lib/rate-limit.js';
 import { activity, wordSearch, escapeRegex, findOwnLead, OWN_LEADS_ONLY, ownFilter, ownMatch, sourceFilter, startOfDay, STATUS_LABELS, WEBSITE_CONSULTATION_SOURCE } from './shared.js';
 import { registerWorkspaceRoutes } from './workspace.js';
@@ -307,6 +311,53 @@ export function createCrmRouter(config: AppConfig): Router {
       await FollowUp.updateMany({ leadId: lead._id, completedAt: { $exists: false } }, { completedAt: new Date(), completedBy: request.auth!.userId, outcome: 'Closed: lead converted.' });
       await activity(lead._id, request.auth!.userId, 'LEAD_CONVERTED', { customerId: customer._id, from });
       response.status(201).json(customer);
+    } catch (error) { next(error); }
+  });
+
+  /**
+   * Deletes a lead and everything about it: its history, follow-ups and consultations,
+   * plus the student portal account (and Clerk sign-in) for its email, so the person
+   * can create a fresh account with the same email. Leads that already have a student
+   * file are kept: student files hold applications, payments and visa records.
+   */
+  router.delete('/leads/:id', requirePermission('lead.delete'), async (request, response, next) => {
+    try {
+      const lead = await findOwnLead(request);
+      const customer = await CustomerProfile.findOne({ leadId: lead._id }).select('_id').lean();
+      const student = lead.studentId
+        ? await Student.exists({ _id: lead.studentId })
+        : customer ? await Student.exists({ customerId: customer._id }) : null;
+      if (student) {
+        throw new AppError('This lead already has a student file, so it cannot be deleted here. To stop their portal access, use Students → Portal & Progress.', 409);
+      }
+      const email = lead.email?.trim().toLowerCase();
+      const account = email ? await User.findOne({ email }).select('role studentId clerkUserId').lean() : null;
+      if (account && account.role !== 'CUSTOMER') {
+        throw new AppError('This email belongs to a staff account, so the lead cannot be deleted with it. Change the lead’s email first.', 409);
+      }
+      if (account?.studentId && (await Student.exists({ _id: account.studentId }))) {
+        throw new AppError('This person’s portal account is linked to a student file, so it cannot be deleted here. Use Students → Portal & Progress.', 409);
+      }
+
+      await Promise.all([
+        CrmActivity.deleteMany({ leadId: lead._id }),
+        FollowUp.deleteMany({ leadId: lead._id }),
+        Consultation.deleteMany({ leadId: lead._id }),
+        CustomerProfile.deleteMany({ leadId: lead._id }),
+        // Chats stay in the inbox (they belong to the Page), just no longer linked.
+        Conversation.updateMany({ leadId: lead._id }, { $unset: { leadId: 1 } }),
+      ]);
+      await lead.deleteOne();
+
+      let portalAccountRemoved = false;
+      let clerkAccountRemoved = true;
+      if (account) {
+        await Promise.all([RefreshToken.deleteMany({ userId: account._id }), Notification.deleteMany({ userId: account._id })]);
+        await User.deleteOne({ _id: account._id, role: 'CUSTOMER' });
+        portalAccountRemoved = true;
+      }
+      if (email) clerkAccountRemoved = await removeClerkAccounts(config, email, account?.clerkUserId);
+      response.json({ deleted: true, portalAccountRemoved, clerkAccountRemoved });
     } catch (error) { next(error); }
   });
 

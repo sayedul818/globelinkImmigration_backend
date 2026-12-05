@@ -134,8 +134,13 @@ export function createAuthRouter(config: AppConfig): Router {
       let created = false;
       if (user && !user.isActive) throw new AppError('This account has been deactivated. Please contact Globelink.', 403);
       if (user) {
+        // Picked Student or Job application on the create-account page with an email that
+        // already has an applicant account: that choice decides their portal from now on.
+        const chosen = purpose === 'JOB' ? 'JOB' : purpose ? 'STUDY' : undefined;
+        const switchPortal = Boolean(chosen && user.role === 'CUSTOMER' && user.portalPurpose !== chosen);
+        if (switchPortal && chosen) user.portalPurpose = chosen;
         // Clerk now handles their password, so a temporary one no longer needs changing.
-        if (user.clerkUserId !== identity.clerkUserId || user.mustChangePassword) {
+        if (switchPortal || user.clerkUserId !== identity.clerkUserId || user.mustChangePassword) {
           user.clerkUserId = identity.clerkUserId;
           user.mustChangePassword = false;
           await user.save();

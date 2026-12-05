@@ -44,6 +44,7 @@ function account(overrides: Record<string, unknown> = {}) {
     isActive: true,
     mustChangePassword: true,
     clerkUserId: undefined as string | undefined,
+    portalPurpose: undefined as 'STUDY' | 'JOB' | undefined,
     save: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
@@ -162,6 +163,30 @@ describe('Clerk sign-in', () => {
       await signIn(createApp()).send(body);
       expect((create.mock.calls.at(-1)?.[0] as unknown as Record<string, unknown>)['portalPurpose']).toBe(expected);
     }
+  });
+
+  it('uses the choice made on the create-account page when the email already has an applicant account', async () => {
+    const applicant = account({ role: 'CUSTOMER', portalPurpose: 'JOB', clerkUserId: 'user_clerk_1', mustChangePassword: false });
+    vi.spyOn(User, 'findOne').mockResolvedValue(applicant as never);
+    const create = vi.spyOn(User, 'create');
+    expect((await signIn(createApp()).send({ purpose: 'STUDY' })).status).toBe(200);
+    expect(create).not.toHaveBeenCalled();
+    expect(applicant.portalPurpose).toBe('STUDY');
+    expect(applicant.save).toHaveBeenCalled();
+    await signIn(createApp()).send({ purpose: 'JOB' });
+    expect(applicant.portalPurpose).toBe('JOB');
+  });
+
+  it('keeps the portal when signing in without a choice, and never changes staff accounts', async () => {
+    const applicant = account({ role: 'CUSTOMER', portalPurpose: 'JOB', clerkUserId: 'user_clerk_1', mustChangePassword: false });
+    vi.spyOn(User, 'findOne').mockResolvedValueOnce(applicant as never);
+    await signIn(createApp()).send({});
+    expect(applicant.portalPurpose).toBe('JOB');
+    expect(applicant.save).not.toHaveBeenCalled();
+    const staff = account();
+    vi.spyOn(User, 'findOne').mockResolvedValueOnce(staff as never);
+    await signIn(createApp()).send({ purpose: 'STUDY' });
+    expect(staff.portalPurpose).toBeUndefined();
   });
 
   it('ignores a choice it does not know', async () => {

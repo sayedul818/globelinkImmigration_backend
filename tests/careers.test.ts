@@ -1,10 +1,11 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config/env.js';
 import { signAccessToken } from '../src/auth/security.js';
 import { applicationInputSchema, isAcceptingApplications, jobInputSchema } from '../src/careers/routes.js';
 import { cvDownloadUrl, isCvPublicId, signParameters } from '../src/careers/cv-storage.js';
+import { JobApplication, JobPost } from '../src/models/careers.js';
 
 const tokenFor = (role: string) =>
   signAccessToken({ sub: '507f1f77bcf86cd799439011', email: `${role.toLowerCase()}@example.com`, role }, loadConfig());
@@ -108,27 +109,34 @@ describe('private CV links', () => {
   });
 });
 
-describe('applying requires an applicant account', () => {
-  it('asks signed-out visitors to create an account before uploading a CV or applying', async () => {
+describe('applying without an account', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const chain = (value: unknown) => ({ select: () => ({ lean: async () => value }) }) as never;
+  const application = {
+    firstName: 'Rahim', lastName: 'Uddin', email: 'rahim@example.com', phone: '01700000000',
+    cv: { publicId: 'globelink/careers/cv/rahim.pdf', originalName: 'rahim.pdf' }, consent: true,
+  };
+
+  it('lets anyone upload a CV and apply: no sign-in is asked for', async () => {
+    vi.spyOn(JobPost, 'findOne').mockReturnValue(chain(null));
     const app = createApp();
-    const upload = await request(app).post('/api/v1/careers/public/jobs/any-job/cv-upload');
-    expect(upload.status).toBe(401);
-    const apply = await request(app)
-      .post('/api/v1/careers/public/jobs/any-job/apply')
-      .send({ firstName: 'A', lastName: 'B', email: 'a@example.com', phone: '01700000000', cv: { publicId: 'globelink/careers/cv/x.pdf' }, consent: true });
-    expect(apply.status).toBe(401);
-    expect(apply.body.error.message).toMatch(/create an account or sign in/);
+    expect((await request(app).post('/api/v1/careers/public/jobs/any-job/cv-upload')).status).toBe(410);
+    const apply = await request(app).post('/api/v1/careers/public/jobs/any-job/apply').send(application);
+    expect(apply.status).toBe(410);
+    expect(apply.body.error.message).toMatch(/no longer accepting/);
   });
 
-  it('does not let staff accounts apply', async () => {
-    const response = await request(createApp()).post('/api/v1/careers/public/jobs/any-job/cv-upload').set('Authorization', `Bearer ${tokenFor('EDUCATION_COUNSELLOR')}`);
-    expect(response.status).toBe(403);
+  it('still checks the form first', async () => {
+    const response = await request(createApp()).post('/api/v1/careers/public/jobs/any-job/apply').send({ firstName: 'Rahim' });
+    expect(response.status).toBe(400);
   });
-});
 
-describe('already applied check', () => {
-  it('needs an applicant sign-in', async () => {
-    expect((await request(createApp()).get('/api/v1/careers/public/jobs/any-job/my-application')).status).toBe(401);
+  it('accepts one application per email for each job', async () => {
+    vi.spyOn(JobPost, 'findOne').mockReturnValue(chain({ _id: '507f1f77bcf86cd799439099', title: 'Counsellor', status: 'PUBLISHED', deadline: null }));
+    vi.spyOn(JobApplication, 'exists').mockResolvedValue({ _id: 'x' } as never);
+    const response = await request(createApp()).post('/api/v1/careers/public/jobs/counsellor/apply').send(application);
+    expect(response.status).toBe(409);
+    expect(response.body.error.message).toMatch(/already applied/);
   });
 });
 

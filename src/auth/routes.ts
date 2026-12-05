@@ -58,7 +58,8 @@ export function createAuthRouter(config: AppConfig): Router {
     lastName: z.string().trim().min(1, 'Enter your last name.').max(80),
     email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(200),
     phone: z.string().trim().min(6, 'Enter a valid phone number.').max(40),
-    purpose: z.enum(['STUDY', 'JOB', 'BOTH']),
+    // Older forms still send what the account is for; every account is a student account now.
+    purpose: z.string().optional(),
     password: z.string().min(8, 'Use at least 8 characters for your password.').max(200),
     consent: z.literal(true, { error: 'Please agree to the privacy policy.' }),
     website: z.string().optional(),
@@ -85,20 +86,17 @@ export function createAuthRouter(config: AppConfig): Router {
         firstName: input.firstName,
         lastName: input.lastName,
         role: 'CUSTOMER',
-        portalPurpose: input.purpose === 'JOB' ? 'JOB' : 'STUDY',
       });
-      if (input.purpose !== 'JOB') {
-        // Lets counsellors follow up and open a student file.
-        await Lead.create({
-          firstName: input.firstName,
-          lastName: input.lastName,
-          email: input.email,
-          phone: input.phone,
-          source: 'Portal registration',
-          status: 'NEW',
-          notes: 'Created an applicant portal account on the website. Give portal access from Students → Portal & Progress once their student file is set up.',
-        }).catch((error: unknown) => console.error('Could not create lead for portal registration', error));
-      }
+      // Lets counsellors follow up and open a student file.
+      await Lead.create({
+        firstName: input.firstName,
+        lastName: input.lastName,
+        email: input.email,
+        phone: input.phone,
+        source: 'Portal registration',
+        status: 'NEW',
+        notes: 'Created a student portal account on the website. Give portal access from Students → Portal & Progress once their student file is set up.',
+      }).catch((error: unknown) => console.error('Could not create lead for portal registration', error));
       const result = await tokens(user, config);
       response.cookie(refreshCookie, result.refreshToken, cookieOptions);
       response.status(201).json({
@@ -108,10 +106,9 @@ export function createAuthRouter(config: AppConfig): Router {
     } catch (error) { next(error); }
   });
 
-  /* ---------- Clerk sign-in (staff, students and job applicants) ---------- */
+  /* ---------- Clerk sign-in (staff and students) ---------- */
 
   const clerkSignupSchema = z.object({
-    purpose: z.enum(['STUDY', 'JOB', 'BOTH']).optional(),
     phone: z.string().trim().min(6).max(40).regex(/^[+\d][\d\s()-]*$/).optional(),
   });
   const clerkLimiter = rateLimit({ windowMs: 15 * 60_000, max: 30, message: 'Too many sign-in attempts. Please wait a few minutes and try again.' });
@@ -124,9 +121,8 @@ export function createAuthRouter(config: AppConfig): Router {
       if (!clerkEnabled(config)) throw new AppError('Clerk sign-in is not set up on the server yet.', 503);
       const token = bearerToken(request.get('authorization'));
       if (!token) throw new AppError('Sign in first.', 401);
-      // Sent by the create-account page: what the person is here for, and their phone.
+      // Sent by the create-account page when it has one.
       const signup = clerkSignupSchema.safeParse(request.body ?? {});
-      const purpose = signup.success ? signup.data.purpose : undefined;
       const phone = signup.success ? signup.data.phone : undefined;
       const identity = await clerkIdentity(token, config);
 
@@ -134,13 +130,8 @@ export function createAuthRouter(config: AppConfig): Router {
       let created = false;
       if (user && !user.isActive) throw new AppError('This account has been deactivated. Please contact Globelink.', 403);
       if (user) {
-        // Picked Student or Job application on the create-account page with an email that
-        // already has an applicant account: that choice decides their portal from now on.
-        const chosen = purpose === 'JOB' ? 'JOB' : purpose ? 'STUDY' : undefined;
-        const switchPortal = Boolean(chosen && user.role === 'CUSTOMER' && user.portalPurpose !== chosen);
-        if (switchPortal && chosen) user.portalPurpose = chosen;
         // Clerk now handles their password, so a temporary one no longer needs changing.
-        if (switchPortal || user.clerkUserId !== identity.clerkUserId || user.mustChangePassword) {
+        if (user.clerkUserId !== identity.clerkUserId || user.mustChangePassword) {
           user.clerkUserId = identity.clerkUserId;
           user.mustChangePassword = false;
           await user.save();
@@ -155,22 +146,18 @@ export function createAuthRouter(config: AppConfig): Router {
           lastName: identity.lastName,
           role: 'CUSTOMER',
           clerkUserId: identity.clerkUserId,
-          // Google sign-ups and anyone who did not pick get the student portal.
-          portalPurpose: purpose === 'JOB' ? 'JOB' : 'STUDY',
         });
         created = true;
-        // Students (and "not sure yet") become a lead for the counsellors; job seekers do not.
-        if (purpose !== 'JOB') {
-          await Lead.create({
-            firstName: user.firstName,
-            lastName: user.lastName ?? '',
-            email: user.email,
-            ...(phone ? { phone } : {}),
-            source: 'Portal registration',
-            status: 'NEW',
-            notes: 'Created an applicant portal account on the website. Give portal access from Students → Portal & Progress once their student file is set up.',
-          }).catch((error: unknown) => console.error('Could not create lead for portal registration', error));
-        }
+        // New students become a lead for the counsellors.
+        await Lead.create({
+          firstName: user.firstName,
+          lastName: user.lastName ?? '',
+          email: user.email,
+          ...(phone ? { phone } : {}),
+          source: 'Portal registration',
+          status: 'NEW',
+          notes: 'Created a student portal account on the website. Give portal access from Students → Portal & Progress once their student file is set up.',
+        }).catch((error: unknown) => console.error('Could not create lead for portal registration', error));
       }
 
       const result = await tokens(user, config);

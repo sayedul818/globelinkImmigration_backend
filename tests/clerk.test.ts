@@ -44,7 +44,6 @@ function account(overrides: Record<string, unknown> = {}) {
     isActive: true,
     mustChangePassword: true,
     clerkUserId: undefined as string | undefined,
-    portalPurpose: undefined as 'STUDY' | 'JOB' | undefined,
     save: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
@@ -143,50 +142,16 @@ describe('Clerk sign-in', () => {
     expect(lead).toHaveBeenCalledWith(expect.objectContaining({ email: 'nadia.islam@example.test', source: 'Portal registration' }));
   });
 
-  it('does not add job applicants to the counsellors’ leads', async () => {
+  it('makes every new account a student account with a lead, even if an old page asks for a job account', async () => {
     clerk.getUser.mockResolvedValueOnce(clerkUser([{ email: 'job.seeker@example.test', verified: true }]));
     vi.spyOn(User, 'findOne').mockResolvedValue(null as never);
-    vi.spyOn(User, 'create').mockImplementation((async (input: Record<string, unknown>) => account(input)) as never);
+    const create = vi.spyOn(User, 'create').mockImplementation((async (input: Record<string, unknown>) => account(input)) as never);
     const lead = vi.spyOn(Lead, 'create').mockResolvedValue({} as never);
     const response = await signIn(createApp()).send({ purpose: 'JOB' });
     expect(response.status).toBe(201);
     expect(response.body.user.role).toBe('CUSTOMER');
-    expect(lead).not.toHaveBeenCalled();
-  });
-
-  it('gives Google sign-ups (no choice) and students the student portal, job applicants the careers portal', async () => {
-    const create = vi.spyOn(User, 'create').mockImplementation((async (input: Record<string, unknown>) => account(input)) as never);
-    vi.spyOn(User, 'findOne').mockResolvedValue(null as never);
-    vi.spyOn(Lead, 'create').mockResolvedValue({} as never);
-    for (const [body, expected] of [[{}, 'STUDY'], [{ purpose: 'STUDY' }, 'STUDY'], [{ purpose: 'JOB' }, 'JOB']] as const) {
-      clerk.getUser.mockResolvedValueOnce(clerkUser([{ email: 'new.person@example.test', verified: true }]));
-      await signIn(createApp()).send(body);
-      expect((create.mock.calls.at(-1)?.[0] as unknown as Record<string, unknown>)['portalPurpose']).toBe(expected);
-    }
-  });
-
-  it('uses the choice made on the create-account page when the email already has an applicant account', async () => {
-    const applicant = account({ role: 'CUSTOMER', portalPurpose: 'JOB', clerkUserId: 'user_clerk_1', mustChangePassword: false });
-    vi.spyOn(User, 'findOne').mockResolvedValue(applicant as never);
-    const create = vi.spyOn(User, 'create');
-    expect((await signIn(createApp()).send({ purpose: 'STUDY' })).status).toBe(200);
-    expect(create).not.toHaveBeenCalled();
-    expect(applicant.portalPurpose).toBe('STUDY');
-    expect(applicant.save).toHaveBeenCalled();
-    await signIn(createApp()).send({ purpose: 'JOB' });
-    expect(applicant.portalPurpose).toBe('JOB');
-  });
-
-  it('keeps the portal when signing in without a choice, and never changes staff accounts', async () => {
-    const applicant = account({ role: 'CUSTOMER', portalPurpose: 'JOB', clerkUserId: 'user_clerk_1', mustChangePassword: false });
-    vi.spyOn(User, 'findOne').mockResolvedValueOnce(applicant as never);
-    await signIn(createApp()).send({});
-    expect(applicant.portalPurpose).toBe('JOB');
-    expect(applicant.save).not.toHaveBeenCalled();
-    const staff = account();
-    vi.spyOn(User, 'findOne').mockResolvedValueOnce(staff as never);
-    await signIn(createApp()).send({ purpose: 'STUDY' });
-    expect(staff.portalPurpose).toBeUndefined();
+    expect(create.mock.calls[0]?.[0]).not.toHaveProperty('portalPurpose');
+    expect(lead).toHaveBeenCalledWith(expect.objectContaining({ email: 'job.seeker@example.test', source: 'Portal registration' }));
   });
 
   it('ignores a choice it does not know', async () => {

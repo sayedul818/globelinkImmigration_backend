@@ -42,11 +42,9 @@ describe('message inbox access', () => {
   });
 });
 
-describe('applicant job applications', () => {
-  it('requires a portal sign-in to view or edit an application', async () => {
-    const app = createApp();
-    expect((await request(app).get(`/api/v1/portal/job-applications/${id}`)).status).toBe(401);
-    expect((await request(app).patch(`/api/v1/portal/job-applications/${id}`).send({ phone: '0170000000' })).status).toBe(401);
-    expect((await request(app).get(`/api/v1/portal/job-applications/${id}`).set('Authorization', `Bearer ${tokenFor('ACCOUNTANT')}`)).status).toBe(403);
+describe('student portal', () => {
+  it('has no job application pages (the portal is for students only)', async () => {
+    const response = await request(createApp()).get(`/api/v1/portal/job-applications/${id}`).set('Authorization', `Bearer ${tokenFor('CUSTOMER')}`);
+    expect(response.status).toBe(404);
   });
 });

@@ -53,9 +53,6 @@ const userSchema = new Schema(
     studentId: { type: Schema.Types.ObjectId, ref: 'Student' },
     // Set when staff issue a temporary password; the portal asks for a new one.
     mustChangePassword: { type: Boolean, default: false },
-    // Portal accounts: chosen at sign-up. Students see the student portal (the default),
-    // job applicants the careers portal, until a student file is linked.
-    portalPurpose: { type: String, enum: ['STUDY', 'JOB'] },
     // The Clerk user this account last signed in as (accounts are matched by verified email).
     clerkUserId: { type: String, index: true, sparse: true },
     hrProfile: { type: hrProfileSchema },

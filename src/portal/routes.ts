@@ -13,13 +13,11 @@ import { User } from '../models/user.js';
 import { RefreshToken } from '../models/refresh-token.js';
 import { StudentWorkflow } from '../models/student-workflow.js';
 import { VisaCase } from '../models/visa.js';
-import { JobApplication } from '../models/careers.js';
 import { hashPassword } from '../auth/security.js';
 import { JOURNEY_STAGES, temporaryPassword } from './journey.js';
 import { buildDocumentChecklist, pendingUploadCounts, registerPortalDocumentRoutes } from './documents.js';
 import { notifyStudent } from './notify.js';
 import { registerMessagingRoutes } from './messaging.js';
-import { registerPortalJobRoutes } from './job-applications.js';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid identifier.');
 const pageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
@@ -87,10 +85,9 @@ export function createPortalRouter(config: AppConfig): Router {
       const user = await User.findById(userId).lean();
       if (!user) throw new AppError('User account was not found.', 404);
       const student = await findStudentForUser(userId);
-      const [workflow, visaCases, jobApplications, uploads, notifications] = await Promise.all([
+      const [workflow, visaCases, uploads, notifications] = await Promise.all([
         student ? StudentWorkflow.findOne({ studentId: student._id }).lean() : null,
         student ? VisaCase.find({ studentId: student._id }).populate('countryId', 'name').sort({ updatedAt: -1 }).lean() : [],
-        JobApplication.find({ portalUserId: user._id }).select('jobTitle status sharedNotes.createdAt createdAt updatedAt').sort({ createdAt: -1 }).lean(),
         student
           ? StudentDocument.find({ studentId: student._id, uploadedVia: 'PORTAL' })
               .select('checklistItem originalName status reviewNote createdAt sizeBytes')
@@ -112,9 +109,6 @@ export function createPortalRouter(config: AppConfig): Router {
           lastName: user.lastName,
           email: user.email,
           mustChangePassword: Boolean(user.mustChangePassword),
-          // Which portal to show before a student file is linked. Older accounts without a
-          // choice: job applicants keep the careers portal, everyone else gets the student one.
-          portal: user.portalPurpose ?? (jobApplications.length ? 'JOB' : 'STUDY'),
         },
         student: student
           ? {
@@ -179,16 +173,6 @@ export function createPortalRouter(config: AppConfig): Router {
                 }
               : null,
         },
-        jobApplications: jobApplications.map((application) => ({
-          id: String(application._id),
-          reference: String(application._id).slice(-6).toUpperCase(),
-          jobTitle: application.jobTitle,
-          status: application.status,
-          noteCount: application.sharedNotes?.length ?? 0,
-          lastNoteAt: application.sharedNotes?.at(-1)?.createdAt ?? null,
-          createdAt: application.createdAt,
-          updatedAt: application.updatedAt,
-        })),
         canMessage: Boolean(student),
         counsellor: counsellor ? { firstName: counsellor.firstName, lastName: counsellor.lastName, email: counsellor.email } : null,
       });
@@ -217,7 +201,6 @@ export function createPortalRouter(config: AppConfig): Router {
   });
 
   registerMessagingRoutes(router);
-  registerPortalJobRoutes(router, config);
 
   registerPortalDocumentRoutes(router, config);
 

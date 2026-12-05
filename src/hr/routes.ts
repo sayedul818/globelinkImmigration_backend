@@ -133,6 +133,7 @@ export function createHrRouter(config: AppConfig): Router {
       recentCertificates,
       nocThisMonth,
       coverThisMonth,
+      offerThisMonth,
       lettersTotal,
       recentLetters,
       missingRecords,
@@ -162,6 +163,7 @@ export function createHrRouter(config: AppConfig): Router {
       Certificate.find({}).select('certificateId studentName position status issueDate createdAt').sort({ createdAt: -1 }).limit(5).lean(),
       HrLetter.countDocuments({ type: 'NOC', createdAt: { $gte: monthStart } }),
       HrLetter.countDocuments({ type: 'COVER_LETTER', createdAt: { $gte: monthStart } }),
+      HrLetter.countDocuments({ type: 'OFFER_LETTER', createdAt: { $gte: monthStart } }),
       HrLetter.countDocuments({}),
       HrLetter.find({}).select('type refNumber personName country createdAt').sort({ createdAt: -1 }).limit(5).lean(),
       User.countDocuments({ ...staff, isActive: true, $or: [{ 'hrProfile.designation': { $in: [null, ''] } }, { 'hrProfile.joiningDate': null }] }),
@@ -184,7 +186,7 @@ export function createHrRouter(config: AppConfig): Router {
         recentApplications,
       },
       certificates: { valid: certificatesValid, revoked: certificatesRevoked, thisYear: certificatesThisYear, recent: recentCertificates },
-      letters: { nocThisMonth, coverThisMonth, total: lettersTotal, recent: recentLetters },
+      letters: { nocThisMonth, coverThisMonth, offerThisMonth, total: lettersTotal, recent: recentLetters },
     });
   }));
 

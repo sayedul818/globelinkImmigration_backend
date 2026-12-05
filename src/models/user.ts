@@ -45,13 +45,19 @@ const userSchema = new Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true, select: false },
     firstName: { type: String, required: true, trim: true },
-    lastName: { type: String, required: true, trim: true },
+    // Empty only for people who signed up with Clerk without giving a last name.
+    lastName: { type: String, trim: true, default: '' },
     role: { type: String, required: true, enum: USER_ROLES },
     isActive: { type: Boolean, default: true },
     // Portal (CUSTOMER) accounts: the student file this login belongs to, if any.
     studentId: { type: Schema.Types.ObjectId, ref: 'Student' },
     // Set when staff issue a temporary password; the portal asks for a new one.
     mustChangePassword: { type: Boolean, default: false },
+    // Portal accounts: chosen at sign-up. Students see the student portal (the default),
+    // job applicants the careers portal, until a student file is linked.
+    portalPurpose: { type: String, enum: ['STUDY', 'JOB'] },
+    // The Clerk user this account last signed in as (accounts are matched by verified email).
+    clerkUserId: { type: String, index: true, sparse: true },
     hrProfile: { type: hrProfileSchema },
     deactivatedAt: { type: Date },
   },

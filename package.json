@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@clerk/express": "^2.1.103",
     "argon2": "^0.44.0",
     "cookie-parser": "^1.4.7",
     "dotenv": "^17.2.2",
@@ -20,14 +21,14 @@
     "zod": "^4.1.12"
   },
   "devDependencies": {
-    "@types/express": "^5.0.3",
     "@types/cookie-parser": "^1.4.9",
+    "@types/express": "^5.0.3",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.5.2",
+    "@types/supertest": "^6.0.3",
     "supertest": "^7.1.4",
     "tsx": "^4.20.5",
     "typescript": "^5.8.3",
-    "vitest": "^3.2.4",
-    "@types/supertest": "^6.0.3"
+    "vitest": "^3.2.4"
   }
 }

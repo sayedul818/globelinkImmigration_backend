@@ -10,9 +10,10 @@ import { HR_LETTER_GENDERS, HR_LETTER_TYPES, HrLetter } from '../models/hr-lette
 
 /* =====================================================================
    HR letters API (/api/v1/hr-letters) — staff only (hr.letters).
-   NOC and visa cover letters: list, create, edit, duplicate, delete,
-   plus a signed upload for a signature image.
-   Reference numbers: GLI/HR/NOC/2026/011 and GLI/HR/CL-TH/2026/112.
+   NOC, visa cover and offer letters: list, create, edit, duplicate,
+   delete, plus a signed upload for a signature image.
+   Reference numbers: GLI/HR/NOC/2026/011, GLI/HR/CL-TH/2026/112 and
+   GLI/HR/OL/2026/004.
    ===================================================================== */
 
 const wrap = (handler: (request: Request, response: Response) => Promise<void>): RequestHandler =>
@@ -60,12 +61,23 @@ export const hrLetterInputSchema = z
     travelFrom: optionalDay,
     travelTo: optionalDay,
     resumeDate: optionalDay,
+    honorific: optionalText(20),
+    reportingTo: optionalText(120),
+    workLocation: optionalText(200),
+    workingDays: optionalText(80),
+    workingHours: optionalText(80),
+    weeklyHoliday: optionalText(80),
+    salaryWords: optionalText(200),
+    probation: optionalText(60),
+    responsibilities: optionalText(4000),
+    showAcceptance: z.boolean().default(true),
+    applicationId: z.union([objectId, z.literal(''), z.null()]).optional().transform((value) => value || undefined),
     title: optionalText(120),
     subtitle: optionalText(120),
     recipient: optionalText(600),
     subject: optionalText(300),
     salutation: optionalText(80),
-    body: text(5000).min(10, 'Write the letter text.'),
+    body: text(12000).min(10, 'Write the letter text.'),
     closing: optionalText(80),
     showTable: z.boolean().default(true),
     signatoryName: optionalText(120),
@@ -97,15 +109,23 @@ export function countryCode(country?: string): string {
   return COUNTRY_CODES[key] ?? key.replace(/[^a-z]/g, '').slice(0, 2).toUpperCase().padEnd(2, 'X');
 }
 
-async function nextRefNumber(type: (typeof HR_LETTER_TYPES)[number], letterDate: Date, country?: string): Promise<string> {
+type HrLetterType = (typeof HR_LETTER_TYPES)[number];
+
+export function formatRef(type: HrLetterType, year: number, sequence: number, country?: string): string {
+  const number = String(sequence).padStart(3, '0');
+  if (type === 'NOC') return `GLI/HR/NOC/${year}/${number}`;
+  if (type === 'OFFER_LETTER') return `GLI/HR/OL/${year}/${number}`;
+  return `GLI/HR/CL-${countryCode(country)}/${year}/${number}`;
+}
+
+async function nextRefNumber(type: HrLetterType, letterDate: Date, country?: string): Promise<string> {
   const year = letterDate.getUTCFullYear();
   const counter = await Counter.findOneAndUpdate(
     { key: `hr-letter-${type.toLowerCase()}-${year}` },
     { $inc: { value: 1 } },
     { new: true, upsert: true, setDefaultsOnInsert: true },
   );
-  const sequence = String(counter.value).padStart(3, '0');
-  return type === 'NOC' ? `GLI/HR/NOC/${year}/${sequence}` : `GLI/HR/CL-${countryCode(country)}/${year}/${sequence}`;
+  return formatRef(type, year, counter.value, country);
 }
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -128,11 +148,11 @@ export function createHrLettersRouter(config: AppConfig): Router {
     if (query.type) filter['type'] = query.type;
     if (query.search) {
       const search = new RegExp(escapeRegex(query.search), 'i');
-      filter['$or'] = [{ personName: search }, { refNumber: search }, { passportNo: search }, { country: search }, { employeeId: search }];
+      filter['$or'] = [{ personName: search }, { refNumber: search }, { passportNo: search }, { country: search }, { employeeId: search }, { designation: search }];
     }
     const [data, total] = await Promise.all([
       HrLetter.find(filter)
-        .select('type refNumber letterDate personName passportNo designation country purpose travelFrom travelTo signatoryName signatoryDesignation signatoryOrganisation createdAt')
+        .select('type refNumber letterDate personName passportNo designation department joiningDate country purpose travelFrom travelTo signatoryName signatoryDesignation signatoryOrganisation createdAt')
         .sort({ createdAt: -1 })
         .skip((query.page - 1) * query.pageSize)
         .limit(query.pageSize)
@@ -152,9 +172,7 @@ export function createHrLettersRouter(config: AppConfig): Router {
       })
       .parse(request.query);
     const counter = await Counter.findOne({ key: `hr-letter-${query.type.toLowerCase()}-${query.year}` }).lean();
-    const sequence = String((counter?.value ?? 0) + 1).padStart(3, '0');
-    const refNumber = query.type === 'NOC' ? `GLI/HR/NOC/${query.year}/${sequence}` : `GLI/HR/CL-${countryCode(query.country)}/${query.year}/${sequence}`;
-    response.json({ refNumber });
+    response.json({ refNumber: formatRef(query.type, query.year, (counter?.value ?? 0) + 1, query.country) });
   }));
 
   router.post('/upload-signature', wrap(async (_request, response) => {
@@ -217,7 +235,7 @@ export function createHrLettersRouter(config: AppConfig): Router {
   router.post('/:id/duplicate', wrap(async (request, response) => {
     const source = await HrLetter.findById(objectId.parse(request.params['id'])).lean();
     if (!source) throw new AppError('Letter was not found.', 404);
-    const { _id, refNumber: _ref, createdAt: _createdAt, updatedAt: _updatedAt, createdBy: _createdBy, ...copy } = source as typeof source & { createdAt?: Date; updatedAt?: Date };
+    const { _id, refNumber: _ref, createdAt: _createdAt, updatedAt: _updatedAt, createdBy: _createdBy, applicationId: _applicationId, ...copy } = source as typeof source & { createdAt?: Date; updatedAt?: Date };
     const letterDate = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
     const refNumber = await nextRefNumber(source.type, letterDate, source.country ?? undefined);
     const letter = await HrLetter.create({ ...copy, letterDate, refNumber, createdBy: request.auth!.userId, updatedBy: request.auth!.userId });

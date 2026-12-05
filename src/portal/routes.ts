@@ -107,7 +107,15 @@ export function createPortalRouter(config: AppConfig): Router {
       const receipt = workflow?.moneyReceipt;
       const invoice = workflow?.officialInvoice;
       response.json({
-        user: { firstName: user.firstName, lastName: user.lastName, email: user.email, mustChangePassword: Boolean(user.mustChangePassword) },
+        user: {
+          firstName: user.firstName,
+          lastName: user.lastName,
+          email: user.email,
+          mustChangePassword: Boolean(user.mustChangePassword),
+          // Which portal to show before a student file is linked. Older accounts without a
+          // choice: job applicants keep the careers portal, everyone else gets the student one.
+          portal: user.portalPurpose ?? (jobApplications.length ? 'JOB' : 'STUDY'),
+        },
         student: student
           ? {
               clientId: student.clientId,

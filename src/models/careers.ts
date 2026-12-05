@@ -84,6 +84,19 @@ const jobApplicationSchema = new Schema(
     },
     // Last time the applicant edited the application in the portal.
     editedAt: { type: Date },
+    // Emails HR sent the applicant from their own mailbox (e.g. interview invitations).
+    emailLog: {
+      type: [
+        {
+          _id: false,
+          kind: { type: String, trim: true },
+          subject: { type: String, trim: true },
+          sentAt: { type: Date, default: Date.now },
+          sentByName: { type: String, trim: true },
+        },
+      ],
+      default: [],
+    },
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true },

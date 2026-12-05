@@ -33,6 +33,28 @@ const envSchema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().default(''),
   CLOUDINARY_API_KEY: z.string().default(''),
   CLOUDINARY_API_SECRET: z.string().default(''),
+  /**
+   * Meta (Facebook / Instagram) Business integration. All optional: the CRM works
+   * without them, and Settings → Integrations shows what is missing.
+   */
+  META_APP_ID: z.string().trim().default(''),
+  META_APP_SECRET: z.string().trim().default(''),
+  /** Any long random text. Meta sends it back when it checks the webhook URL. */
+  META_WEBHOOK_VERIFY_TOKEN: z.string().trim().default(''),
+  /** Encrypts stored Meta access tokens. Falls back to JWT_REFRESH_SECRET when empty. */
+  META_TOKEN_ENCRYPTION_KEY: z.string().trim().default(''),
+  META_GRAPH_VERSION: z.string().trim().regex(/^v\d+\.\d+$/).default('v23.0'),
+  /** Public base URL of this API, e.g. https://api.example.com/api/v1. Worked out from the request when empty. */
+  PUBLIC_API_URL: z.string().trim().default(''),
+  /**
+   * Optional WhatsApp system user token (Business Settings → System users). Recommended:
+   * it does not expire. Without it, WhatsApp uses the connected Facebook account's sign-in.
+   */
+  META_WHATSAPP_TOKEN: z.string().trim().default(''),
+  /** Clerk secret key (sk_…). When set, people sign in with Clerk and get a Globelink session. */
+  CLERK_SECRET_KEY: z.string().trim().default(''),
+  /** "off" turns off email/password sign-in and sign-up, so Clerk is the only way in. */
+  PASSWORD_SIGN_IN: z.enum(['on', 'off']).default('on'),
 });
 
 export type AppConfig = z.infer<typeof envSchema>;

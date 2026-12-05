@@ -4,11 +4,12 @@ import { Schema, model, type InferSchemaType } from 'mongoose';
    HR letters on the Globelink letterhead:
    - NOC: No Objection Certificate for an employee's travel.
    - COVER_LETTER: the employee's visa cover letter to an embassy.
+   - OFFER_LETTER: an offer of employment (several A4 pages).
    The letter text is a template ({name}, {passport}, {from}, ...) that is
    filled with the fields below when the letter is shown or printed.
    ===================================================================== */
 
-export const HR_LETTER_TYPES = ['NOC', 'COVER_LETTER'] as const;
+export const HR_LETTER_TYPES = ['NOC', 'COVER_LETTER', 'OFFER_LETTER'] as const;
 export const HR_LETTER_GENDERS = ['MALE', 'FEMALE'] as const;
 
 const hrLetterSchema = new Schema(
@@ -41,6 +42,19 @@ const hrLetterSchema = new Schema(
     travelFrom: { type: Date },
     travelTo: { type: Date },
     resumeDate: { type: Date },
+
+    // Offer letter
+    honorific: { type: String, trim: true },
+    reportingTo: { type: String, trim: true },
+    workLocation: { type: String, trim: true },
+    workingDays: { type: String, trim: true },
+    workingHours: { type: String, trim: true },
+    weeklyHoliday: { type: String, trim: true },
+    salaryWords: { type: String, trim: true },
+    probation: { type: String, trim: true },
+    responsibilities: { type: String, trim: true },
+    showAcceptance: { type: Boolean, default: true },
+    applicationId: { type: Schema.Types.ObjectId, ref: 'JobApplication' },
 
     // Letter wording
     title: { type: String, trim: true },

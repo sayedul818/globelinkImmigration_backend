@@ -153,3 +153,12 @@ describe('notes shared with the applicant', () => {
     expect(response.status).toBe(400);
   });
 });
+
+describe('application email log', () => {
+  const url = '/api/v1/careers/applications/507f1f77bcf86cd799439012/emails';
+  it('is for careers managers and needs a subject', async () => {
+    expect((await request(createApp()).post(url).send({ subject: 'Hi' })).status).toBe(401);
+    expect((await request(createApp()).post(url).set('Authorization', `Bearer ${tokenFor('HR_INTERN')}`).send({ subject: 'Hi' })).status).toBe(403);
+    expect((await request(createApp()).post(url).set('Authorization', `Bearer ${tokenFor('HR_MANAGER')}`).send({ subject: '' })).status).toBe(400);
+  });
+});

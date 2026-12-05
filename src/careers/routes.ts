@@ -395,6 +395,26 @@ export function createCareersRouter(config: AppConfig): Router {
     response.json(application);
   }));
 
+  // Records an email HR sent to the applicant (sent from their own mailbox).
+  const emailLogSchema = z.object({
+    kind: z.enum(['INTERVIEW_INVITE', 'OTHER']).default('INTERVIEW_INVITE'),
+    subject: z.string().trim().min(1).max(300),
+  });
+
+  router.post('/applications/:id/emails', requirePermission('careers.manage'), wrap(async (request, response) => {
+    const id = objectId.parse(request.params['id']);
+    const input = emailLogSchema.parse(request.body);
+    const author = await User.findById(request.auth!.userId).select('firstName lastName').lean();
+    const sentByName = author ? `${author.firstName ?? ''} ${author.lastName ?? ''}`.trim() : '';
+    const application = await JobApplication.findByIdAndUpdate(
+      id,
+      { $push: { emailLog: { ...input, sentAt: new Date(), sentByName } } },
+      { new: true },
+    ).populate('reviewedBy', 'firstName lastName');
+    if (!application) throw new AppError('Application was not found.', 404);
+    response.status(201).json(application);
+  }));
+
   router.delete('/applications/:id', requirePermission('careers.manage'), wrap(async (request, response) => {
     const application = await JobApplication.findByIdAndDelete(objectId.parse(request.params['id']));
     if (!application) throw new AppError('Application was not found.', 404);

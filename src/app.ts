@@ -22,6 +22,8 @@ import { createHrLettersRouter } from './hr-letters/routes.js';
 import { createHrRouter } from './hr/routes.js';
 import { createIdCardsRouter } from './id-cards/routes.js';
 import { createDashboardRouter } from './dashboard/routes.js';
+import { createMetaRouter } from './meta/routes.js';
+import { createInboxRouter } from './inbox/routes.js';
 import { cors, resolveAllowedOrigins } from './middleware/cors.js';
 
 export function createApp() {
@@ -32,6 +34,8 @@ export function createApp() {
   // Behind Vercel (or another proxy) the real client IP is in X-Forwarded-For.
   if (config.TRUST_PROXY ?? Boolean(process.env['VERCEL'])) app.set('trust proxy', 1);
   app.use(cors(resolveAllowedOrigins(config.CORS_ORIGINS, config.NODE_ENV)));
+  // Meta signs the exact bytes it sends, so the webhook keeps the raw body (express.json then skips it).
+  app.use('/api/v1/meta/webhook', express.raw({ type: '*/*', limit: '1mb' }));
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
@@ -61,6 +65,8 @@ export function createApp() {
   app.use('/api/v1/hr', createHrRouter(config));
   app.use('/api/v1/id-cards', createIdCardsRouter(config));
   app.use('/api/v1/dashboard', createDashboardRouter(config));
+  app.use('/api/v1/meta', createMetaRouter(config));
+  app.use('/api/v1/inbox', createInboxRouter(config));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

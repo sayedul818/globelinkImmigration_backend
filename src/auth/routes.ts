@@ -8,6 +8,8 @@ import { RefreshToken } from '../models/refresh-token.js';
 import { canAssignRole, canManageAccount } from '../hr/routes.js';
 import { hashPassword, hashToken, refreshTokenExpiry, signAccessToken, signRefreshToken, verifyPassword, verifyRefreshToken } from './security.js';
 import { requireAuth, requirePermission } from './middleware.js';
+import { bearerToken, clerkEnabled, clerkIdentity } from './clerk.js';
+import { randomBytes } from 'node:crypto';
 import { rateLimit } from '../lib/rate-limit.js';
 
 const credentialsSchema = z.object({ email: z.string().email(), password: z.string().min(8) });
@@ -33,8 +35,12 @@ export function createAuthRouter(config: AppConfig): Router {
   // Slows down password guessing: 10 attempts per IP every 15 minutes.
   const loginLimiter = rateLimit({ windowMs: 15 * 60_000, max: 10, message: 'Too many sign-in attempts. Please wait a few minutes and try again.' });
 
+  const passwordSignInOff = () =>
+    new AppError('Email and password sign-in is turned off. Use the sign-in page on the website.', 403);
+
   router.post('/login', loginLimiter, async (request, response, next) => {
     try {
+      if (config.PASSWORD_SIGN_IN === 'off') throw passwordSignInOff();
       const input = credentialsSchema.parse(request.body);
       const user = await User.findOne({ email: input.email }).select('+passwordHash');
       if (!user || !user.isActive || !(await verifyPassword(user.passwordHash, input.password))) throw new AppError('Invalid email or password.', 401);
@@ -62,6 +68,7 @@ export function createAuthRouter(config: AppConfig): Router {
   // (which issues a new password), so registering with someone else's email reveals nothing.
   router.post('/register', registerLimiter, async (request, response, next) => {
     try {
+      if (config.PASSWORD_SIGN_IN === 'off') throw passwordSignInOff();
       if (typeof request.body?.website === 'string' && request.body.website.length > 0) {
         response.status(202).json({ received: true });
         return;
@@ -78,6 +85,7 @@ export function createAuthRouter(config: AppConfig): Router {
         firstName: input.firstName,
         lastName: input.lastName,
         role: 'CUSTOMER',
+        portalPurpose: input.purpose === 'JOB' ? 'JOB' : 'STUDY',
       });
       if (input.purpose !== 'JOB') {
         // Lets counsellors follow up and open a student file.
@@ -96,6 +104,76 @@ export function createAuthRouter(config: AppConfig): Router {
       response.status(201).json({
         accessToken: result.accessToken,
         user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, mustChangePassword: false },
+      });
+    } catch (error) { next(error); }
+  });
+
+  /* ---------- Clerk sign-in (staff, students and job applicants) ---------- */
+
+  const clerkSignupSchema = z.object({
+    purpose: z.enum(['STUDY', 'JOB', 'BOTH']).optional(),
+    phone: z.string().trim().min(6).max(40).regex(/^[+\d][\d\s()-]*$/).optional(),
+  });
+  const clerkLimiter = rateLimit({ windowMs: 15 * 60_000, max: 30, message: 'Too many sign-in attempts. Please wait a few minutes and try again.' });
+
+  // The browser sends its Clerk session token; we answer with a Globelink session.
+  // Existing accounts are matched by verified email, so staff keep their roles.
+  // Anyone else becomes an applicant-portal account, like signing up on the website.
+  router.post('/clerk', clerkLimiter, async (request, response, next) => {
+    try {
+      if (!clerkEnabled(config)) throw new AppError('Clerk sign-in is not set up on the server yet.', 503);
+      const token = bearerToken(request.get('authorization'));
+      if (!token) throw new AppError('Sign in first.', 401);
+      // Sent by the create-account page: what the person is here for, and their phone.
+      const signup = clerkSignupSchema.safeParse(request.body ?? {});
+      const purpose = signup.success ? signup.data.purpose : undefined;
+      const phone = signup.success ? signup.data.phone : undefined;
+      const identity = await clerkIdentity(token, config);
+
+      let user = await User.findOne({ email: identity.email });
+      let created = false;
+      if (user && !user.isActive) throw new AppError('This account has been deactivated. Please contact Globelink.', 403);
+      if (user) {
+        // Clerk now handles their password, so a temporary one no longer needs changing.
+        if (user.clerkUserId !== identity.clerkUserId || user.mustChangePassword) {
+          user.clerkUserId = identity.clerkUserId;
+          user.mustChangePassword = false;
+          await user.save();
+        }
+      } else {
+        const fallbackName = identity.email.split('@')[0]!.replace(/[._-]+/g, ' ').trim();
+        user = await User.create({
+          email: identity.email,
+          // Never used: Clerk checks who they are. Random so it cannot be guessed.
+          passwordHash: await hashPassword(randomBytes(32).toString('base64url')),
+          firstName: identity.firstName || fallbackName || 'Applicant',
+          lastName: identity.lastName,
+          role: 'CUSTOMER',
+          clerkUserId: identity.clerkUserId,
+          // Google sign-ups and anyone who did not pick get the student portal.
+          portalPurpose: purpose === 'JOB' ? 'JOB' : 'STUDY',
+        });
+        created = true;
+        // Students (and "not sure yet") become a lead for the counsellors; job seekers do not.
+        if (purpose !== 'JOB') {
+          await Lead.create({
+            firstName: user.firstName,
+            lastName: user.lastName ?? '',
+            email: user.email,
+            ...(phone ? { phone } : {}),
+            source: 'Portal registration',
+            status: 'NEW',
+            notes: 'Created an applicant portal account on the website. Give portal access from Students → Portal & Progress once their student file is set up.',
+          }).catch((error: unknown) => console.error('Could not create lead for portal registration', error));
+        }
+      }
+
+      const result = await tokens(user, config);
+      response.cookie(refreshCookie, result.refreshToken, cookieOptions);
+      response.status(created ? 201 : 200).json({
+        accessToken: result.accessToken,
+        user: { id: user._id, email: user.email, firstName: user.firstName, lastName: user.lastName, role: user.role, mustChangePassword: false },
+        created,
       });
     } catch (error) { next(error); }
   });

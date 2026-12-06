@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
-import { requireAuth, requirePermission } from '../auth/middleware.js';
+import { requireAnyPermission, requireAuth } from '../auth/middleware.js';
 import { AppError } from '../middleware/error-handler.js';
 import { CountryGuide } from '../models/country-guide.js';
 import { Country } from '../models/education.js';
@@ -110,11 +110,11 @@ export function createCountryGuideRouter(config: AppConfig): Router {
 
   router.use(requireAuth(config));
 
-  router.get('/admin', requirePermission('content.manage'), async (_request, response, next) => {
+  router.get('/admin', requireAnyPermission('content.manage', 'guide.manage'), async (_request, response, next) => {
     try { response.json(await CountryGuide.find().sort({ updatedAt: -1 }).populate('countryId', 'name code flagUrl')); } catch (error) { next(error); }
   });
 
-  router.post('/admin', requirePermission('content.manage'), async (request, response, next) => {
+  router.post('/admin', requireAnyPermission('content.manage', 'guide.manage'), async (request, response, next) => {
     try {
       const input = guide.parse(request.body);
       if (!(await Country.exists({ _id: input.countryId, isActive: true }))) throw new AppError('Active country was not found.', 404);
@@ -123,7 +123,7 @@ export function createCountryGuideRouter(config: AppConfig): Router {
     } catch (error) { next(error); }
   });
 
-  router.patch('/admin/:id', requirePermission('content.manage'), async (request, response, next) => {
+  router.patch('/admin/:id', requireAnyPermission('content.manage', 'guide.manage'), async (request, response, next) => {
     try {
       objectId.parse(request.params['id']);
       const input = guide.partial().parse(request.body);
@@ -138,7 +138,7 @@ export function createCountryGuideRouter(config: AppConfig): Router {
     } catch (error) { next(error); }
   });
 
-  router.delete('/admin/:id', requirePermission('content.manage'), async (request, response, next) => {
+  router.delete('/admin/:id', requireAnyPermission('content.manage', 'guide.manage'), async (request, response, next) => {
     try {
       const id = objectId.parse(request.params['id']);
       const deleted = await CountryGuide.findByIdAndDelete(id);

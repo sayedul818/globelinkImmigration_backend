@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
-import { requireAuth, requirePermission } from '../auth/middleware.js';
+import { requireAnyPermission, requireAuth } from '../auth/middleware.js';
 import { AppError } from '../middleware/error-handler.js';
 import { DestinationContent } from '../models/destination-content.js';
 
@@ -36,7 +36,8 @@ export function createDestinationContentRouter(config: AppConfig): Router {
   });
 
   router.use(requireAuth(config));
-  router.use(requirePermission('content.manage'));
+  // Website content editors, plus staff who only look after the country guides.
+  router.use(requireAnyPermission('content.manage', 'guide.manage'));
 
   router.get('/admin', async (_request, response, next) => {
     try {

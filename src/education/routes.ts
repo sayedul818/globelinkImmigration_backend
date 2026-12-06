@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
-import { requireAuth, requirePermission } from '../auth/middleware.js';
+import { hasPermission, requireAuth, requirePermission } from '../auth/middleware.js';
 import { AppError } from '../middleware/error-handler.js';
 import { Country, Intake, Program, Scholarship, Student, University } from '../models/education.js';
 import { Application } from '../models/application.js';
@@ -259,9 +259,11 @@ export function createEducationRouter(config: AppConfig): Router {
     try {
       const university = await University.findById(request.params['id']).populate('countryId');
       if (!university) throw new AppError('University was not found.', 404);
+      // Student applications only for staff who may see them (not catalogue editors such as interns).
+      const canSeeApplications = hasPermission(request.auth?.role ?? '', 'application.read');
       const [programs, applications] = await Promise.all([
         Program.find({ universityId: university._id, isActive: true }).sort({ name: 1 }),
-        Application.find({ universityId: university._id }).sort({ createdAt: -1 }).limit(100),
+        canSeeApplications ? Application.find({ universityId: university._id }).sort({ createdAt: -1 }).limit(100) : [],
       ]);
       response.json({ ...university.toObject(), programs, applications });
     } catch (error) { next(error); }

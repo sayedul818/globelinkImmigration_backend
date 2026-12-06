@@ -45,6 +45,15 @@ export function requirePermission(permission: string): RequestHandler {
   };
 }
 
+/** Allows the request when the role has any one of the permissions. */
+export function requireAnyPermission(...permissions: string[]): RequestHandler {
+  return (request, _response, next) => {
+    const granted = rolePermissions[request.auth?.role ?? ''] ?? [];
+    if (!permissions.some((permission) => granted.includes(permission))) return next(new AppError('You do not have permission to perform this action.', 403));
+    next();
+  };
+}
+
 const rolePermissions: Record<string, string[]> = {
   SUPER_ADMIN: ['employee.read', 'employee.create', 'employee.update', 'employee.deactivate', 'role.manage', 'lead.read', 'lead.create', 'lead.update', 'lead.assign', 'lead.convert', 'lead.delete', 'consultation.manage', 'followup.manage', 'country.read', 'country.manage', 'university.read', 'university.manage', 'program.read', 'program.manage', 'scholarship.read', 'scholarship.manage', 'student.read', 'student.create', 'student.update', 'application.read', 'application.create', 'application.update', 'document.read', 'document.upload', 'document.review', 'visa.read', 'visa.create', 'visa.assign', 'visa.update', 'visa.requirement.manage', 'invoice.create', 'invoice.read', 'payment.create', 'payment.read', 'payment.refund', 'expense.create', 'expense.read', 'commission.manage', 'portal.self.read', 'portal.ticket.create', 'support.ticket.manage', 'content.manage', 'media.upload', 'report.view', 'report.export', 'outreach.read', 'outreach.manage', 'careers.read', 'careers.manage', 'certificate.manage', 'hr.letters', 'hr.idcards', 'hr.dashboard', 'integration.manage'],
   // Executive Management (CEO, MD): see the full system; set below from SUPER_ADMIN.
@@ -59,7 +68,8 @@ const rolePermissions: Record<string, string[]> = {
   // Marketing Department
   MARKETING_MANAGER: ['lead.read', 'lead.create', 'lead.update', 'lead.assign', 'lead.convert', 'lead.delete', 'consultation.manage', 'followup.manage', 'content.manage', 'media.upload', 'outreach.read', 'outreach.manage', 'report.view', 'report.export', 'integration.manage'],
   MARKETING_EXECUTIVE: ['lead.read', 'lead.create', 'lead.update', 'consultation.manage', 'followup.manage', 'content.manage', 'media.upload', 'outreach.read', 'outreach.manage', 'report.view'],
-  MARKETING_INTERN: ['lead.read', 'lead.create', 'followup.manage'],
+  // Interns also keep the university catalogue and country guides up to date.
+  MARKETING_INTERN: ['lead.read', 'lead.create', 'followup.manage', 'country.read', 'country.manage', 'university.read', 'university.manage', 'program.read', 'program.manage', 'scholarship.read', 'scholarship.manage', 'guide.manage', 'media.upload'],
   // HR Department (HR_MANAGER above is the head)
   HR_EXECUTIVE: ['employee.read', 'hr.dashboard', 'careers.read', 'careers.manage', 'certificate.manage', 'hr.letters', 'hr.idcards'],
   HR_INTERN: ['employee.read', 'hr.dashboard', 'careers.read'],

@@ -21,6 +21,7 @@ import { createCertificatesRouter } from './certificates/routes.js';
 import { createHrLettersRouter } from './hr-letters/routes.js';
 import { createHrRouter } from './hr/routes.js';
 import { createIeltsRouter } from './ielts/routes.js';
+import { createMarketingRouter } from './marketing/routes.js';
 import { createIdCardsRouter } from './id-cards/routes.js';
 import { createDashboardRouter } from './dashboard/routes.js';
 import { createMetaRouter } from './meta/routes.js';
@@ -69,6 +70,7 @@ export function createApp() {
   app.use('/api/v1/dashboard', createDashboardRouter(config));
   app.use('/api/v1/meta', createMetaRouter(config));
   app.use('/api/v1/inbox', createInboxRouter(config));
+  app.use('/api/v1/marketing', createMarketingRouter(config));
 
   app.use(notFoundHandler);
   app.use(errorHandler);

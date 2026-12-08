@@ -9,13 +9,14 @@ describe('workspace dashboard', () => {
   });
 
   it('shows each department only its own sections', () => {
-    expect(dashboardSections('CEO')).toEqual(['marketing', 'hr', 'counselling', 'creative', 'finance']);
-    expect(dashboardSections('SUPER_ADMIN')).toHaveLength(5);
+    expect(dashboardSections('CEO')).toEqual(['marketing', 'hr', 'counselling', 'creative', 'finance', 'ielts']);
+    expect(dashboardSections('SUPER_ADMIN')).toHaveLength(6);
     expect(dashboardSections('MARKETING_INTERN')).toEqual(['marketing']);
     expect(dashboardSections('HR_EXECUTIVE')).toEqual(['hr']);
     expect(dashboardSections('VISA_OFFICER')).toEqual(['counselling']);
     expect(dashboardSections('ACCOUNTANT')).toEqual(['finance']);
     expect(dashboardSections('CREATIVE_STAFF')).toEqual(['creative']);
+    expect(dashboardSections('IELTS_INSTRUCTOR')).toEqual(['ielts']);
     expect(dashboardSections('CUSTOMER')).toEqual([]);
   });
 });

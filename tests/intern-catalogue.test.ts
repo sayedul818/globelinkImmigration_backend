@@ -57,6 +57,17 @@ describe('Marketing interns and the university catalogue', () => {
     expect(manager.body.applications).toHaveLength(1);
   });
 
+  it('is shared by counsellors and counselling interns (same role)', async () => {
+    vi.spyOn(CountryGuide, 'find').mockReturnValue({ sort: () => ({ populate: async () => [] }) } as never);
+    const app = createApp();
+    for (const role of ['EDUCATION_COUNSELLOR', 'SENIOR_EDUCATION_COUNSELLOR']) {
+      expect((await request(app).post('/api/v1/education/universities').set(as(role)).send({})).status, role).toBe(400);
+      expect((await request(app).post('/api/v1/education/scholarships').set(as(role)).send({})).status, role).toBe(400);
+      expect((await request(app).get('/api/v1/country-guides/admin').set(as(role))).status, role).toBe(200);
+      expect((await request(app).post('/api/v1/homepage/admin/sections').set(as(role)).send({})).status, role).toBe(403);
+    }
+  });
+
   it('is not given to HR or finance interns', async () => {
     const app = createApp();
     for (const role of ['HR_INTERN', 'FINANCE_INTERN']) {

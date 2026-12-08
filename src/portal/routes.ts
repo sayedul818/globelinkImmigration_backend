@@ -13,24 +13,16 @@ import { User } from '../models/user.js';
 import { RefreshToken } from '../models/refresh-token.js';
 import { StudentWorkflow } from '../models/student-workflow.js';
 import { VisaCase } from '../models/visa.js';
-import { hashPassword } from '../auth/security.js';
-import { JOURNEY_STAGES, temporaryPassword } from './journey.js';
+import { JOURNEY_STAGES } from './journey.js';
+import { findStudentForUser, grantPortalAccess, portalTypeOf, portalTypeSchema } from './access.js';
 import { buildDocumentChecklist, pendingUploadCounts, registerPortalDocumentRoutes } from './documents.js';
 import { notifyStudent } from './notify.js';
 import { registerMessagingRoutes } from './messaging.js';
+import { registerIeltsPortalRoutes } from '../ielts/portal.js';
+import { registerIeltsPracticeRoutes } from '../ielts/practice-portal.js';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid identifier.');
 const pageSchema = z.object({ page: z.coerce.number().int().min(1).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(25) });
-
-/** The student file linked to a portal login, or null (e.g. someone who only applied for a job). */
-async function findStudentForUser(userId: string) {
-  const user = await User.findById(userId);
-  if (!user) throw new AppError('User account was not found.', 404);
-  if (user.studentId) return Student.findById(user.studentId);
-  const customer = await CustomerProfile.findOne({ email: user.email });
-  if (!customer) return null;
-  return Student.findOne({ customerId: customer._id });
-}
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -174,6 +166,7 @@ export function createPortalRouter(config: AppConfig): Router {
               : null,
         },
         canMessage: Boolean(student),
+        portalType: student ? portalTypeOf(student) : 'VISA',
         counsellor: counsellor ? { firstName: counsellor.firstName, lastName: counsellor.lastName, email: counsellor.email } : null,
       });
     } catch (error) { next(error); }
@@ -202,6 +195,9 @@ export function createPortalRouter(config: AppConfig): Router {
 
   registerMessagingRoutes(router);
 
+  registerIeltsPortalRoutes(router);
+  registerIeltsPracticeRoutes(router, config);
+
   registerPortalDocumentRoutes(router, config);
 
   /* ---------- Staff: student journey and portal access ---------- */
@@ -223,7 +219,7 @@ export function createPortalRouter(config: AppConfig): Router {
       }
       const pageSize = 25;
       const [students, total] = await Promise.all([
-        Student.find(filter).select('clientId firstName lastName email mobile journey counsellorId').populate('counsellorId', 'firstName lastName').sort({ updatedAt: -1 }).skip((query.page - 1) * pageSize).limit(pageSize).lean(),
+        Student.find(filter).select('clientId firstName lastName email mobile journey counsellorId portalType').populate('counsellorId', 'firstName lastName').sort({ updatedAt: -1 }).skip((query.page - 1) * pageSize).limit(pageSize).lean(),
         Student.countDocuments(filter),
       ]);
       const logins = await User.find({ studentId: { $in: students.map((student) => student._id) }, role: 'CUSTOMER' })
@@ -236,6 +232,7 @@ export function createPortalRouter(config: AppConfig): Router {
           const login = loginByStudent.get(String(student._id));
           return {
             ...student,
+            portalType: portalTypeOf(student),
             portal: login ? { email: login.email, active: login.isActive, waitingForFirstLogin: Boolean(login.mustChangePassword) } : null,
             pendingUploads: pending.get(String(student._id)) ?? 0,
           };
@@ -281,36 +278,27 @@ export function createPortalRouter(config: AppConfig): Router {
     } catch (error) { next(error); }
   });
 
-  /** Creates the student's portal login, or issues a new temporary password. */
+  const accessSchema = z.object({ portalType: portalTypeSchema.optional() }).default({});
+
+  /** Creates the student's portal login (or a new temporary password) and sets what their portal shows. */
   router.post('/staff/students/:id/access', requirePermission('student.update'), async (request, response, next) => {
     try {
+      const { portalType } = accessSchema.parse(request.body ?? {});
       const student = await Student.findById(objectId.parse(request.params['id']));
       if (!student) throw new AppError('Student was not found.', 404);
-      const email = student.email?.trim().toLowerCase();
-      if (!email) throw new AppError('Add an email address to this student first. It becomes their portal login.', 400);
-      const password = temporaryPassword();
-      const passwordHash = await hashPassword(password);
-      let login = await User.findOne({ $or: [{ studentId: student._id, role: 'CUSTOMER' }, { email }] }).select('+passwordHash');
-      if (login && login.role !== 'CUSTOMER') {
-        throw new AppError('This email belongs to a staff account. Use a different email for the student.', 409);
-      }
-      if (login) {
-        // Whoever receives this new password from staff now owns the login.
-        login.set({ email, studentId: student._id, passwordHash, isActive: true, mustChangePassword: true });
-        await login.save();
-        await RefreshToken.updateMany({ userId: login._id, revokedAt: { $exists: false } }, { $set: { revokedAt: new Date() } });
-      } else {
-        login = await User.create({
-          email,
-          passwordHash,
-          firstName: student.firstName,
-          lastName: student.lastName,
-          role: 'CUSTOMER',
-          studentId: student._id,
-          mustChangePassword: true,
-        });
-      }
-      response.status(201).json({ email, temporaryPassword: password });
+      const credentials = await grantPortalAccess(student);
+      if (portalType && portalType !== student.portalType) await Student.updateOne({ _id: student._id }, { $set: { portalType } });
+      response.status(201).json({ ...credentials, portalType: portalType ?? portalTypeOf(student) });
+    } catch (error) { next(error); }
+  });
+
+  /** Changes what the student's portal shows, without touching their password. */
+  router.patch('/staff/students/:id/portal-type', requirePermission('student.update'), async (request, response, next) => {
+    try {
+      const portalType = portalTypeSchema.parse(request.body?.portalType);
+      const student = await Student.findByIdAndUpdate(objectId.parse(request.params['id']), { $set: { portalType } }, { new: true }).select('portalType');
+      if (!student) throw new AppError('Student was not found.', 404);
+      response.json({ portalType });
     } catch (error) { next(error); }
   });
 

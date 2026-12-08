@@ -6,8 +6,8 @@ import { requireAuth, requirePermission } from '../auth/middleware.js';
 import { AppError } from '../middleware/error-handler.js';
 
 const signSchema = z.object({
-  category: z.enum(['universities', 'guides', 'homepage']),
-  type: z.enum(['image', 'document']),
+  category: z.enum(['universities', 'guides', 'homepage', 'ielts']),
+  type: z.enum(['image', 'document', 'audio']),
 });
 
 export function cloudinarySignature(parameters: Record<string, string>, secret: string): string {
@@ -32,7 +32,9 @@ export function createMediaRouter(config: AppConfig): Router {
       const folder = `globelink/${category}`;
       const allowedFormats = type === 'image'
         ? 'jpg,jpeg,png,webp,gif'
-        : 'pdf,doc,docx,ppt,pptx,xls,xlsx';
+        : type === 'audio'
+          ? 'mp3,m4a,wav,ogg,oga,aac,webm'
+          : 'pdf,doc,docx,ppt,pptx,xls,xlsx';
       const timestamp = Math.floor(Date.now() / 1000).toString();
       const parameters = { allowed_formats: allowedFormats, folder, timestamp };
 

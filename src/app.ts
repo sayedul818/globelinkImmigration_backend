@@ -20,6 +20,7 @@ import { createCareersRouter } from './careers/routes.js';
 import { createCertificatesRouter } from './certificates/routes.js';
 import { createHrLettersRouter } from './hr-letters/routes.js';
 import { createHrRouter } from './hr/routes.js';
+import { createIeltsRouter } from './ielts/routes.js';
 import { createIdCardsRouter } from './id-cards/routes.js';
 import { createDashboardRouter } from './dashboard/routes.js';
 import { createMetaRouter } from './meta/routes.js';
@@ -63,6 +64,7 @@ export function createApp() {
   app.use('/api/v1/certificates', createCertificatesRouter(config));
   app.use('/api/v1/hr-letters', createHrLettersRouter(config));
   app.use('/api/v1/hr', createHrRouter(config));
+  app.use('/api/v1/ielts', createIeltsRouter(config));
   app.use('/api/v1/id-cards', createIdCardsRouter(config));
   app.use('/api/v1/dashboard', createDashboardRouter(config));
   app.use('/api/v1/meta', createMetaRouter(config));

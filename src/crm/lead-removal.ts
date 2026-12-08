@@ -12,6 +12,7 @@ import { VisaAppointment, VisaCase, VisaChecklist } from '../models/visa.js';
 import { Commission, Invoice, Payment, Refund } from '../models/finance.js';
 import { User } from '../models/user.js';
 import { RefreshToken } from '../models/refresh-token.js';
+import { IeltsClass, IeltsEnrolment } from '../models/ielts.js';
 
 type LeadToRemove = {
   _id: unknown;
@@ -28,7 +29,8 @@ const same = (left: unknown, right: unknown) => String(left) === String(right);
 
 /**
  * Deletes a lead and everything that belongs to that person: CRM history, the customer profile,
- * the student file (applications, documents, assessment, workflow, support tickets, visa cases),
+ * the student file (applications, documents, assessment, workflow, support tickets, visa cases,
+ * IELTS enrolments and attendance),
  * invoices and payments, the student portal account(s) and their Clerk sign-in. The same email
  * can then sign up again from scratch. Staff accounts are never touched.
  *
@@ -82,6 +84,8 @@ export async function removeLeadCompletely(config: AppConfig, lead: LeadToRemove
     Assessment.deleteMany({ studentId: { $in: studentIds } }),
     StudentWorkflow.deleteMany({ studentId: { $in: studentIds } }),
     SupportTicket.deleteMany({ studentId: { $in: studentIds } }),
+    IeltsEnrolment.deleteMany({ studentId: { $in: studentIds } }),
+    IeltsClass.updateMany({ 'attendance.studentId': { $in: studentIds } }, { $pull: { attendance: { studentId: { $in: studentIds } } } }),
     Invoice.deleteMany({ _id: { $in: invoiceIds } }),
   ]);
   await Student.deleteMany({ _id: { $in: studentIds } });

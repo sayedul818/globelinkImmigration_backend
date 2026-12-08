@@ -232,7 +232,7 @@ export function createEducationRouter(config: AppConfig): Router {
   });
   // Create several universities in one request (e.g. from Postman). Each one is checked and
   // saved on its own, so one bad entry does not stop the others; the reply says which failed and why.
-  router.post('/universities/bulk', requirePermission('university.manage'), async (request, response, next) => {
+  router.post('/universities/bulk', requirePermission('university.import'), async (request, response, next) => {
     try {
       const { universities } = z.object({ universities: z.array(z.unknown()).min(1).max(50) }).parse(request.body);
       const results = [];

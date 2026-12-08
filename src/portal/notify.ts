@@ -7,7 +7,7 @@ import { User } from '../models/user.js';
    Failures never break the action that triggered them.
    ===================================================================== */
 
-type NotificationType = 'APPLICATION_UPDATE' | 'DOCUMENT_UPDATE' | 'PAYMENT_UPDATE' | 'VISA_UPDATE' | 'SYSTEM';
+type NotificationType = 'APPLICATION_UPDATE' | 'DOCUMENT_UPDATE' | 'PAYMENT_UPDATE' | 'VISA_UPDATE' | 'IELTS_UPDATE' | 'SYSTEM';
 
 export async function notifyUser(userId: Types.ObjectId | string | undefined | null, type: NotificationType, title: string, message: string): Promise<void> {
   if (!userId) return;

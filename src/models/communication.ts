@@ -3,7 +3,7 @@ import { Schema, model } from 'mongoose';
 const notificationSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    type: { type: String, enum: ['APPLICATION_UPDATE', 'DOCUMENT_UPDATE', 'PAYMENT_UPDATE', 'VISA_UPDATE', 'SYSTEM'], required: true },
+    type: { type: String, enum: ['APPLICATION_UPDATE', 'DOCUMENT_UPDATE', 'PAYMENT_UPDATE', 'VISA_UPDATE', 'IELTS_UPDATE', 'SYSTEM'], required: true },
     title: { type: String, required: true, trim: true },
     message: { type: String, required: true, trim: true },
     readAt: { type: Date },

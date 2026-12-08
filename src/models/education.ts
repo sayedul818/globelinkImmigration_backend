@@ -186,6 +186,8 @@ const studentSchema = new Schema(
     declarationDate: { type: Date },
     // Counsellor who looks after this student (and answers their portal messages).
     counsellorId: { type: Schema.Types.ObjectId, ref: 'User' },
+    // What their portal shows: visa processing (the default), IELTS classes, or both.
+    portalType: { type: String, enum: ['VISA', 'IELTS', 'BOTH'] },
     // Progress shown to the student in the applicant portal (stages in portal/journey.ts).
     journey: {
       stage: { type: String, trim: true },

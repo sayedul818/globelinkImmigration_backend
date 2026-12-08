@@ -22,6 +22,7 @@ import { VisaAppointment, VisaCase, VisaChecklist } from '../src/models/visa.js'
 import { Commission, Invoice, Payment, Refund } from '../src/models/finance.js';
 import { User } from '../src/models/user.js';
 import { RefreshToken } from '../src/models/refresh-token.js';
+import { IeltsClass, IeltsEnrolment } from '../src/models/ielts.js';
 
 const leadId = '507f1f77bcf86cd799439031';
 const url = `/api/v1/crm/leads/${leadId}`;
@@ -32,7 +33,7 @@ const rows = (value: unknown[]) => ({ select: () => ({ lean: async () => value }
 const deletable = {
   CrmActivity, FollowUp, Consultation, CustomerProfile, Student, Application, StudentDocument, Assessment,
   StudentWorkflow, SupportTicket, VisaCase, VisaChecklist, VisaAppointment, Invoice, Payment, Refund, Commission,
-  RefreshToken, Notification, User,
+  RefreshToken, Notification, User, IeltsEnrolment,
 };
 type Name = keyof typeof deletable;
 
@@ -57,6 +58,7 @@ beforeEach(() => {
     Object.entries(deletable).map(([name, model]) => [name, vi.spyOn(model as never as { deleteMany: () => unknown }, 'deleteMany').mockResolvedValue({} as never)]),
   ) as never;
   vi.spyOn(Conversation, 'updateMany').mockResolvedValue({} as never);
+  vi.spyOn(IeltsClass, 'updateMany').mockResolvedValue({} as never);
 });
 
 afterEach(() => {
@@ -105,10 +107,11 @@ describe('Deleting a lead', () => {
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ deleted: true, studentFilesRemoved: 1, portalAccountRemoved: true });
     const byStudent = { studentId: { $in: ['student_1'] } };
-    for (const name of ['Application', 'StudentDocument', 'Assessment', 'StudentWorkflow', 'SupportTicket'] as const) {
+    for (const name of ['Application', 'StudentDocument', 'Assessment', 'StudentWorkflow', 'SupportTicket', 'IeltsEnrolment'] as const) {
       expect(removed[name]).toHaveBeenCalledWith(byStudent);
     }
     expect(removed.Student).toHaveBeenCalledWith({ _id: { $in: ['student_1'] } });
+    expect(IeltsClass.updateMany).toHaveBeenCalledWith({ 'attendance.studentId': { $in: ['student_1'] } }, { $pull: { attendance: { studentId: { $in: ['student_1'] } } } });
     expect(removed.VisaCase).toHaveBeenCalledWith({ _id: { $in: ['visa_1'] } });
     expect(removed.VisaChecklist).toHaveBeenCalledWith({ visaCaseId: { $in: ['visa_1'] } });
     expect(removed.VisaAppointment).toHaveBeenCalledWith({ visaCaseId: { $in: ['visa_1'] } });

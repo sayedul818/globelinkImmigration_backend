@@ -1,3 +1,4 @@
+import { storedProgramLevels } from '../education/program-levels.js';
 import { Schema, model } from 'mongoose';
 
 const countrySchema = new Schema(
@@ -48,7 +49,7 @@ const universitySchema = new Schema(
     availablePrograms: { type: String, trim: true },
     programDetails: [{
       name: { type: String, required: true, trim: true },
-      level: { type: String, enum: ['FOUNDATION', 'UNDERGRADUATE', 'POSTGRADUATE', 'RESEARCH'] },
+      level: { type: String, enum: storedProgramLevels },
       subject: { type: String, trim: true },
       durationMonths: { type: Number, min: 1 },
       intake: { type: String, trim: true },
@@ -90,7 +91,7 @@ const programSchema = new Schema(
   {
     universityId: { type: Schema.Types.ObjectId, ref: 'University', required: true },
     name: { type: String, required: true, trim: true },
-    level: { type: String, enum: ['FOUNDATION', 'UNDERGRADUATE', 'POSTGRADUATE', 'RESEARCH'], required: true },
+    level: { type: String, enum: storedProgramLevels, required: true },
     subject: { type: String, required: true, trim: true },
     durationMonths: { type: Number, min: 1 },
     tuitionAmount: { type: Number, min: 0 },

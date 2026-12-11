@@ -1,3 +1,4 @@
+import { programLevelSchema, storedValuesFor } from './program-levels.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { AppConfig } from '../config/env.js';
@@ -41,7 +42,7 @@ const universitySchema = z.object({
   availablePrograms: z.string().max(10000).optional(),
   programDetails: z.array(z.object({
     name: z.string().min(1),
-    level: z.enum(['FOUNDATION', 'UNDERGRADUATE', 'POSTGRADUATE', 'RESEARCH']).optional(),
+    level: programLevelSchema.optional(),
     subject: z.string().max(200).optional(),
     durationMonths: z.number().int().positive().optional(),
     intake: z.string().max(100).optional(),
@@ -54,7 +55,7 @@ const universitySchema = z.object({
   publicProfile: publicProfileSchema.optional(),
   publicationStatus: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).optional(), isActive: z.boolean().optional(),
 });
-const programSchema = z.object({ universityId: objectId, name: z.string().min(1), level: z.enum(['FOUNDATION', 'UNDERGRADUATE', 'POSTGRADUATE', 'RESEARCH']), subject: z.string().min(1), durationMonths: z.number().int().positive().optional(), tuitionAmount: z.number().nonnegative().optional(), currency: z.string().length(3).optional(), intake: z.string().optional() });
+const programSchema = z.object({ universityId: objectId, name: z.string().min(1), level: programLevelSchema, subject: z.string().min(1), durationMonths: z.number().int().positive().optional(), tuitionAmount: z.number().nonnegative().optional(), currency: z.string().length(3).optional(), intake: z.string().optional() });
 const intakeSchema = z.object({ programId: objectId, name: z.string().min(1), startsOn: z.coerce.date(), applicationDeadline: z.coerce.date() });
 const scholarshipSchema = z.object({ name: z.string().min(1), provider: z.string().min(1), countryId: objectId.optional(), universityId: objectId.optional(), level: z.enum(['FOUNDATION', 'UNDERGRADUATE', 'POSTGRADUATE', 'RESEARCH']), subject: z.string().optional(), fundingType: z.enum(['FULL', 'PARTIAL', 'FIXED_AMOUNT']), amount: z.number().nonnegative().optional(), currency: z.string().length(3).optional(), deadline: z.coerce.date().optional(), eligibility: z.string().max(5000).optional(), applicationRequirements: z.string().max(5000).optional() });
 const studentSchema = z.object({
@@ -282,7 +283,7 @@ export function createEducationRouter(config: AppConfig): Router {
       const query = pageSchema.extend({ universityId: objectId.optional(), level: programSchema.shape.level.optional() }).parse(request.query);
       const filter: Record<string, unknown> = { isActive: true };
       if (query.universityId) filter['universityId'] = query.universityId;
-      if (query.level) filter['level'] = query.level;
+      if (query.level) filter['level'] = { $in: storedValuesFor(query.level) };
       if (query.search) filter['name'] = new RegExp(escapeRegex(query.search), 'i');
       response.json(await paginated(Program, filter, query));
     } catch (error) { next(error); }
